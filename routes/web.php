@@ -580,3 +580,57 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/external-data', [ExternalDataController::class, 'index'])
     ->name('external.data');
 
+    // ==========================================================================
+// 5. SÍNTESIS DE VOZ CLONADA (ELEVENLABS - TOBI Y MELY)
+// ==========================================================================
+Route::middleware(['auth'])->post('/tts/elevenlabs', function (\Illuminate\Http\Request $request) {
+    $text = trim((string) $request->input('text', ''));
+    $character = (int) $request->input('character', 0); // 0 = Tobi, 1 = Mely
+
+    if ($text === '') {
+        return response()->json(['fallback' => true]);
+    }
+
+    $apiKey = env('ELEVENLABS_API_KEY');
+    $voiceId = $character === 1
+        ? env('ELEVENLABS_VOICE_MELY')
+        : env('ELEVENLABS_VOICE_TOBI');
+
+    if (!$apiKey || !$voiceId) {
+        return response()->json(['fallback' => true, 'reason' => 'Faltan claves en .env']);
+    }
+
+    // Caché: si este texto con esta voz ya se generó antes, lo reproduce sin gastar créditos
+    $hash = md5($voiceId . '|' . $text);
+    $filePath = "tts_cache/{$hash}.mp3";
+
+    if (\Illuminate\Support\Facades\Storage::disk('public')->exists($filePath)) {
+        return response()->json(['url' => asset('storage/' . $filePath)]);
+    }
+
+    try {
+        $response = \Illuminate\Support\Facades\Http::withoutVerifying()->withHeaders([
+            'xi-api-key' => $apiKey,
+            'Accept' => 'audio/mpeg',
+        ])->timeout(35)->post("https://api.elevenlabs.io/v1/text-to-speech/{$voiceId}", [
+            'text' => mb_substr($text, 0, 2500),
+            'model_id' => 'eleven_multilingual_v2',
+            'voice_settings' => [
+                'stability' => 0.50,
+                'similarity_boost' => 0.80,
+            ],
+        ]);
+
+        if ($response->successful()) {
+            \Illuminate\Support\Facades\Storage::disk('public')->put($filePath, $response->body());
+            return response()->json(['url' => asset('storage/' . $filePath)]);
+        }
+
+        \Log::error('Error ElevenLabs:', ['status' => $response->status(), 'body' => $response->body()]);
+        return response()->json(['fallback' => true]);
+    } catch (\Throwable $e) {
+        \Log::error('Excepción ElevenLabs: ' . $e->getMessage());
+        return response()->json(['fallback' => true]);
+    }
+})->name('tts.elevenlabs');
+

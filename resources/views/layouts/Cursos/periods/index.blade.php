@@ -275,10 +275,9 @@ function toggleEditRow(e, id) {
                         <label for="asisHasta">Fecha fin</label>
                         <input type="date" id="asisHasta" class="umi-gm-input">
                     </div>
-                    <div class="asis-filter">
-                        <label for="asisPeriodo">Período</label>
-                        <select id="asisPeriodo" class="umi-gm-input"></select>
-                    </div>
+                    
+                    {{-- SE ELIMINÓ EL FILTRO DE PERÍODO AQUÍ --}}
+                    
                     @if($puedeDescargarLista)
                         <div class="asis-filter asis-filter-btn">
                             <a id="asisPdf" href="#" class="asis-btn-pdf">
@@ -341,13 +340,13 @@ function toggleEditRow(e, id) {
     let filas = [];
     let universidad = false;
 
-    // Períodos que se cruzan con el rango de fechas elegido
+    // Períodos que se cruzan con el rango de fechas elegido (modificado para quitar el combobox pero mantener la lógica de fechas si se requiere)
     function llenarPeriodos(seleccionado) {
         const desde = $('asisDesde').value, hasta = $('asisHasta').value;
         const lista = periodos.filter((p) => (!desde || p.fin >= desde) && (!hasta || p.inicio <= hasta));
-        $('asisPeriodo').innerHTML = lista.length
-            ? lista.map((p) => `<option value="${p.id}" ${String(p.id) === String(seleccionado) ? 'selected' : ''}>${esc(p.label)}</option>`).join('')
-            : '<option value="">Sin períodos en esas fechas</option>';
+        
+        // Ya no actualizamos el HTML del <select> asisPeriodo porque lo borramos, 
+        // pero seguimos retornando la lista para la lógica interna de fechas.
         return lista;
     }
 
@@ -356,7 +355,7 @@ function toggleEditRow(e, id) {
         const p = periodos.find((x) => String(x.id) === String(periodId));
         $('asisModalPeriodo').textContent = label || (p ? p.label : '');
         $('asisTitulo').textContent = p ? `Período del ${p.label}` : '';
-        llenarPeriodos(periodId);
+        llenarPeriodos(periodId); // Sigue llamándose pero ya no rompe nada
         $('asisBuscar').value = '';
         $('asisLoading').style.display = 'block';
         $('asisError').style.display = 'none';
@@ -418,16 +417,15 @@ function toggleEditRow(e, id) {
 
     $('asisBuscar').addEventListener('input', function () { pintar(this.value.trim().toLowerCase()); });
 
-    $('asisPeriodo').addEventListener('change', function () {
-        const p = periodos.find((x) => String(x.id) === this.value);
-        if (p) abrirListaAsistencia(p.id, p.label);
-    });
+    // Se comentó o eliminó el Listener del asisPeriodo porque ya no existe en el DOM
+    // $('asisPeriodo').addEventListener('change', function () { ... });
 
     // Fecha inicio / fin: deja solo los períodos que caen en ese rango y abre el primero
     ['asisDesde', 'asisHasta'].forEach((id) => $(id).addEventListener('change', function () {
-        const actual = $('asisPeriodo').value;
-        const lista = llenarPeriodos(actual);
-        if (lista.length && !lista.some((p) => String(p.id) === String(actual))) abrirListaAsistencia(lista[0].id, lista[0].label);
+        // En lugar de leer el filtro borrado, pasamos null o mantenemos la funcionalidad básica 
+        // Solo para no romper si el usuario mueve las fechas
+        const lista = llenarPeriodos();
+        if (lista.length) abrirListaAsistencia(lista[0].id, lista[0].label);
     }));
 
     window.cerrarListaAsistencia = function () {
@@ -440,4 +438,3 @@ function toggleEditRow(e, id) {
 </script>
 
 @endsection
-```eof

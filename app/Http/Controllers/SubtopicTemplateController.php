@@ -21,8 +21,11 @@ class SubtopicTemplateController extends Controller
         $data = $request->validate([
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'file' => 'nullable|file|mimes:pdf,mp4,doc,docx|max:20480' // Agregué validación de archivo
+            'file' => 'nullable|file|mimes:pdf,mp4,doc,docx|max:204800',
+            'turtle_voice' => 'nullable|integer|in:0,1,2',
         ]);
+
+        $data['turtle_voice'] = $request->input('turtle_voice', 2);
 
         if ($request->hasFile('file')) {
             $path = $request->file('file')->store('subtopic_files', 'public');
@@ -37,13 +40,13 @@ class SubtopicTemplateController extends Controller
     //Formulario para editar un subtema existente
     public function edit($id)
     {
-// El subtema que se va a editar
-    $template = SubtopicTemplate::findOrFail($id); 
-    
-    // Volvemos a traer todos los subtemas para que la lista de la derecha siga apareciendo
-    $templates = SubtopicTemplate::orderBy('title')->get(); 
-    
-    return view('subtopics_template.edit', compact('template', 'templates'));
+        // El subtema que se va a editar
+        $template = SubtopicTemplate::findOrFail($id); 
+        
+        // Volvemos a traer todos los subtemas para que la lista de la derecha siga apareciendo
+        $templates = SubtopicTemplate::orderBy('title')->get(); 
+        
+        return view('subtopics_template.edit', compact('template', 'templates'));
     }
 
     //Procesar la actualización del tema
@@ -54,8 +57,11 @@ class SubtopicTemplateController extends Controller
         $data = $request->validate([
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'file' => 'nullable|file|mimes:pdf,mp4,doc,docx|max:20480'
+            'file' => 'nullable|file|mimes:pdf,mp4,doc,docx|max:204800',
+            'turtle_voice' => 'nullable|integer|in:0,1,2',
         ]);
+
+        $data['turtle_voice'] = $request->input('turtle_voice', 2);
 
         if ($request->hasFile('file')) {
             // Opcional: Borrar el archivo anterior si existe para no llenar el servidor

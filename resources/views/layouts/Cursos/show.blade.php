@@ -446,13 +446,25 @@
 
 @endif
 
-    {{-- ===== CONTROLES SOLO VIRTUAL ===== --}}
-   @if($course->modality === 'virtual')
+{{-- ===== CONTROLES SOLO VIRTUAL ===== --}}
+    @if($course->modality === 'virtual')
     <div class="course-controls">
 
         <button id="btnPrev">⏮<br>Anterior</button>
         <button id="btnAutoplay">▶️<br>Autoplay</button>
         <button id="btnNext">⏭<br>Siguiente</button>
+
+        <div class="turtle-voice-control" style="display: inline-flex; flex-direction: column; justify-content: center; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 5px 10px; min-width: 160px;">
+            <label for="userVoiceSelector" style="font-size: 10px; font-weight: 700; color: #475569; margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.03em;">
+                🐢 Tortuga narradora
+            </label>
+            <select id="userVoiceSelector" style="border: 1px solid #94a3b8; border-radius: 6px; padding: 3px 6px; font-size: 12px; font-weight: 600; color: #1e293b; background: #fff; cursor: pointer;">
+                <option value="auto">✨ Según el tema</option>
+                <option value="0">🐢 Solo Tobi</option>
+                <option value="1">🐢 Solo Mely</option>
+                <option value="2">🔄 Ambos (Alternado)</option>
+            </select>
+        </div>
 
         <div class="right-controls">
 
@@ -482,7 +494,7 @@
 
         </div>
     </div>
-@endif
+    @endif
 
 
     {{-- VIRTUAL: lista de participantes del período elegido (igual que la de presencial) --}}
@@ -547,7 +559,7 @@
         @foreach ($course->topics as $topic)
             <section class="content-panel" id="content-topic-{{ $topic->id }}"
                      data-show-turtle="{{ $topic->show_turtle ? '1' : '0' }}"
-                     data-turtle-voice="{{ $topic->turtle_voice ?? '0' }}"
+                     data-turtle-voice="{{ $topic->turtle_voice ?? '2' }}"
                      @if($topic->video_segments) data-video-segments='@json($topic->video_segments)' @endif>
                 @if($topic->show_title)
                     <h2>{{ $topic->title }}</h2>
@@ -590,7 +602,7 @@
             @foreach ($topic->subtopics as $subtopic)
                 <section class="content-panel" id="content-subtopic-{{ $subtopic->id }}"
                          data-show-turtle="{{ $subtopic->show_turtle ? '1' : '0' }}"
-                         data-turtle-voice="{{ $subtopic->turtle_voice ?? '0' }}">
+                         data-turtle-voice="{{ $subtopic->turtle_voice ?? '2' }}">
                          @if($subtopic->video_segments)
              data-video-segments='@json($subtopic->video_segments)'
          @endif
@@ -1790,12 +1802,9 @@ document.addEventListener("DOMContentLoaded", function () {
 function showTurtle() {
     let turtle = document.getElementById('turtle-mascot');
 
-    // CORREGIDO: 0 = masculina, 1 = femenina
     const turtleVideo = window.currentTurtleIndex === 0
-        ? "{{ asset('videos/tortuguita-hablando.webm') }}"      // MASCULINA
-        : "{{ asset('videos/tortuguita1-hablando.webm') }}";    // FEMENINA
-
-    console.log(`🐢 Mostrando tortuguita ${window.currentTurtleIndex}`);
+        ? "{{ asset('videos/tortuguita-hablando.webm') }}"      
+        : "{{ asset('videos/tortuguita1-hablando.webm') }}";    
 
     if (!turtle) {
         turtle = document.createElement('div');
@@ -1803,7 +1812,7 @@ function showTurtle() {
         turtle.className = 'turtle-container';
         turtle.innerHTML = `
             <div class="turtle-wrapper">
-                <video autoplay loop muted playsinline class="turtle-video">
+                <video autoplay loop muted playsinline class="turtle-video" style="width: 160px;">
                     <source src="${turtleVideo}" type="video/webm">
                 </video>
             </div>
@@ -1816,42 +1825,36 @@ function showTurtle() {
             turtle.querySelector('.turtle-video').load();
         }
     }
-
     turtle.classList.add('active');
-
-    const video = turtle.querySelector('.turtle-video');
-    if (video) {
-        video.play();
-    }
+    turtle.querySelector('.turtle-video')?.play();
 }
+
 
 // NUEVA FUNCIÓN: Mostrar tortuguita SILENCIOSA específica durante videos
 function showTurtleWithVoice(voiceIndex) {
     let turtle = document.getElementById('turtle-mascot');
 
-    // CORREGIDO: 0 = masculina, 1 = femenina
     const turtleVideo = voiceIndex === 0
         ? "{{ asset('videos/tortuguita-hablando.webm') }}"      // MASCULINA
         : "{{ asset('videos/tortuguita1-hablando.webm') }}";    // FEMENINA
-
-    console.log(`🐢 Mostrando tortuguita SILENCIOSA: voz ${voiceIndex}`);
 
     if (!turtle) {
         turtle = document.createElement('div');
         turtle.id = 'turtle-mascot';
         turtle.className = 'turtle-container';
+        
         turtle.innerHTML = `
             <div class="turtle-wrapper">
-                <video autoplay loop muted playsinline class="turtle-video">
+                <video autoplay loop muted playsinline class="turtle-video" style="width: 160px;">
                     <source src="${turtleVideo}" type="video/webm">
                 </video>
             </div>
         `;
         document.body.appendChild(turtle);
     } else {
-        const video = turtle.querySelector('.turtle-video source');
-        if (video) {
-            video.src = turtleVideo;
+        const videoSource = turtle.querySelector('.turtle-video source');
+        if (videoSource) {
+            videoSource.src = turtleVideo;
             turtle.querySelector('.turtle-video').load();
         }
     }
@@ -1896,6 +1899,7 @@ async function readPdf(url) {
 
         fullText = fullText.replace(/\s+/g, ' ').trim();
 
+        // AQUÍ SE HABÍA BORRADO EL NOMBRE DE LA FUNCIÓN, YA ESTÁ ARREGLADO
         speakWithElevenLabs(
             fullText.substring(0, 5000),
             () => showTurtle(),
@@ -1909,7 +1913,7 @@ async function readPdf(url) {
             }
         );
 
-    } catch (error) {
+    } catch (error) { // AQUÍ HABÍA UN TEXTO RARO, YA ESTÁ CORREGIDO
         console.error(error);
         hideTurtle();
         window.isReading = false;
@@ -1998,131 +2002,171 @@ function speak(text) {
 </script>
 
 <script>
-// ====== CONFIGURACIÓN ELEVENLABS ======
-const ELEVENLABS_API_KEY = 'sk_abdb547b1e48007a9557c9ee79f33b4c226d583598ada4db';
-
-// VOCES ALTERNADAS - Una para cada tortuguita
-const ELEVENLABS_VOICES = [
-    'iHfvoHbLYn9aHUcsmJuC',  // Voz 0 (MASCULINA - tortuguita-hablando.webm)
-    'VSim0Box4DjqUmOLLAd8'   // Voz 1 (FEMENINA - tortuguita1-hablando.webm)
-];
-
-// Variable global para controlar el estado de lectura
+// ====== CONFIGURACIÓN ELEVENLABS (VOCES CLONADAS TOBI Y MELY) ======
 window.isReading = false;
-window.currentTurtleIndex = 0;
+window.currentTurtleIndex = 0; // 0 = Tobi (Hombre), 1 = Mely (Mujer)
 window.currentAudio = null;
 
-// Función para convertir texto a audio con ElevenLabs
-async function speakWithElevenLabs(text, onStart, onEnd) {
-    // Obtener la voz según la tortuguita actual
-    const currentVoiceId = ELEVENLABS_VOICES[window.currentTurtleIndex];
+function fallbackBrowserSpeech(text, onStart, onEnd) {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.substring(0, 5000));
+    utterance.lang = 'es-MX';
+    utterance.rate = 0.95;
+    utterance.onstart = () => { if (onStart) onStart(); };
+    utterance.onend = () => { if (onEnd) onEnd(); };
+    utterance.onerror = () => { if (onEnd) onEnd(); };
+    window.speechSynthesis.speak(utterance);
+}
 
-    console.log('🎤 INICIANDO ElevenLabs...');
-    console.log('📝 API Key:', ELEVENLABS_API_KEY ? 'Presente ✓' : 'FALTA ✗');
-    console.log(`🐢 Tortuguita ${window.currentTurtleIndex} - Voice ID:`, currentVoiceId);
-    console.log('📝 Texto length:', text.length);
+function resolveTurtleVoice(panel, isSlideAdvance = false) {
+    const userChoice = document.getElementById('userVoiceSelector')?.value || 'auto';
+    const activePanel = panel || document.querySelector('.content-panel:not([style*="display: none"])');
+
+    let mode = 2; // 0 = Tobi, 1 = Mely, 2 = Ambos alternado
+    if (userChoice !== 'auto') {
+        mode = parseInt(userChoice, 10);
+    } else if (activePanel && activePanel.dataset.turtleVoice !== undefined && activePanel.dataset.turtleVoice !== '') {
+        mode = parseInt(activePanel.dataset.turtleVoice, 10);
+    }
+
+    if (mode === 0) {
+        window.currentTurtleIndex = 0;
+    } else if (mode === 1) {
+        window.currentTurtleIndex = 1;
+    } else if (isSlideAdvance) {
+        window.currentTurtleIndex = (window.currentTurtleIndex + 1) % 2;
+    }
+
+    return window.currentTurtleIndex;
+}
+async function speakWithElevenLabs(text, onStart, onEnd) {
+    const cleanText = (text || '').replace(/\s+/g, ' ').trim();
+    if (!cleanText) {
+        if (onEnd) onEnd();
+        return;
+    }
+
+    window.speechSynthesis.cancel();
+    if (window.currentAudio) {
+        window.currentAudio.pause();
+        window.currentAudio = null;
+    }
+
+    const characterIndex = window.currentTurtleIndex; // 0 = Tobi, 1 = Mely
+    console.log(`🎤 Generando voz clonada para: ${characterIndex === 1 ? 'Mely' : 'Tobi'}...`);
 
     try {
-        const textToSpeak = text.substring(0, 5000);
-
-        console.log('📡 Haciendo fetch a ElevenLabs...');
-
-        const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${currentVoiceId}`, {
+        const res = await fetch("{{ route('tts.elevenlabs') }}", {
             method: 'POST',
             headers: {
-                'Accept': 'audio/mpeg',
                 'Content-Type': 'application/json',
-                'xi-api-key': ELEVENLABS_API_KEY
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
             },
             body: JSON.stringify({
-                text: textToSpeak,
-                model_id: 'eleven_multilingual_v2',
-                voice_settings: {
-                    stability: 0.5,
-                    similarity_boost: 0.75
-                }
+                text: cleanText,
+                character: characterIndex
             })
         });
 
-        console.log('📡 Response status:', response.status);
-        console.log('📡 Response OK:', response.ok);
+        const data = await res.json();
 
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error('❌ Error HTTP:', response.status, response.statusText);
-            console.error('❌ Error body:', errorText);
-            throw new Error(`Error ${response.status}: ${errorText}`);
+        if (data.url) {
+            const audio = new Audio(data.url);
+            window.currentAudio = audio;
+
+            audio.onplay = () => { if (onStart) onStart(); };
+            audio.onended = () => {
+                window.currentAudio = null;
+                if (onEnd) onEnd();
+            };
+            audio.onerror = () => {
+                window.currentAudio = null;
+                fallbackBrowserSpeech(cleanText, onStart, onEnd);
+            };
+
+            await audio.play();
+        } else {
+            console.warn('⚠️ Usando voz de respaldo del navegador:', data.reason || '');
+            fallbackBrowserSpeech(cleanText, onStart, onEnd);
         }
-
-        console.log('✅ Respuesta OK de ElevenLabs');
-
-        const audioBlob = await response.blob();
-        console.log('✅ Audio blob recibido, tamaño:', audioBlob.size, 'bytes');
-
-        const audioUrl = URL.createObjectURL(audioBlob);
-        const audio = new Audio(audioUrl);
-
-        window.currentAudio = audio;
-
-        audio.onloadeddata = () => {
-            console.log('✅ Audio cargado, duración:', audio.duration, 'segundos');
-        };
-
-        audio.onplay = () => {
-            console.log(`▶️ REPRODUCIENDO ELEVENLABS - Voz ${window.currentTurtleIndex}`);
-            if (onStart) onStart();
-        };
-
-        audio.onended = () => {
-            console.log('✅ Audio ElevenLabs completado');
-            URL.revokeObjectURL(audioUrl);
-            window.currentAudio = null;
-            if (onEnd) onEnd();
-        };
-
-        audio.onerror = (e) => {
-            console.error('❌ Error reproduciendo audio:', e);
-            console.error('❌ Audio error details:', audio.error);
-            URL.revokeObjectURL(audioUrl);
-            window.currentAudio = null;
-
-            alert('Error reproduciendo audio de ElevenLabs. Ver consola.');
-            if (onEnd) onEnd();
-        };
-
-        console.log('▶️ Intentando reproducir audio...');
-
-        const playPromise = audio.play();
-
-        if (playPromise !== undefined) {
-            playPromise
-                .then(() => {
-                    console.log('✅ Reproducción iniciada exitosamente');
-                })
-                .catch(error => {
-                    console.error('❌ Error al iniciar reproducción:', error);
-                    alert('Error: No se pudo iniciar el audio. Ver consola.');
-                });
-        }
-
-    } catch (error) {
-        console.error('❌❌❌ ERROR CRÍTICO CON ELEVENLABS ❌❌❌');
-        console.error('Error:', error);
-        console.error('Error stack:', error.stack);
-
-        alert(`Error ElevenLabs: ${error.message}\n\nRevisa la consola (F12) para más detalles.`);
-
-        console.log('⚠️ Usando voz genérica como FALLBACK TEMPORAL');
-        const msg = new SpeechSynthesisUtterance(text);
-        msg.lang = 'es-MX';
-        msg.rate = 1;
-        msg.pitch = 1;
-        if (onStart) msg.onstart = onStart;
-        if (onEnd) msg.onend = onEnd;
-        window.speechSynthesis.speak(msg);
+    } catch (err) {
+        console.error('❌ Error conectando con TTS:', err);
+        fallbackBrowserSpeech(cleanText, onStart, onEnd);
     }
 }
 
+// Sobrescribimos las funciones de la tortuga para agregar la animación visual
+function showTurtle() {
+    let turtle = document.getElementById('turtle-mascot');
+    const turtleVideo = window.currentTurtleIndex === 0
+        ? "{{ asset('videos/tortuguita-hablando.webm') }}"      
+        : "{{ asset('videos/tortuguita1-hablando.webm') }}";    
+
+    if (!turtle) {
+        turtle = document.createElement('div');
+        turtle.id = 'turtle-mascot';
+        turtle.className = 'turtle-container speaking'; 
+        turtle.innerHTML = `
+            <div class="turtle-wrapper">
+                <video autoplay loop muted playsinline class="turtle-video" style="width: 160px;">
+                    <source src="${turtleVideo}" type="video/webm">
+                </video>
+            </div>
+        `;
+        document.body.appendChild(turtle);
+    } else {
+        turtle.classList.add('speaking');
+        const video = turtle.querySelector('.turtle-video source');
+        if (video) {
+            video.src = turtleVideo;
+            turtle.querySelector('.turtle-video').load();
+        }
+    }
+    turtle.classList.add('active');
+    turtle.querySelector('.turtle-video')?.play();
+}
+
+function showTurtleWithVoice(voiceIndex) {
+    let turtle = document.getElementById('turtle-mascot');
+    window.currentTurtleIndex = voiceIndex; 
+
+    const turtleVideo = voiceIndex === 0
+        ? "{{ asset('videos/tortuguita-hablando.webm') }}"      
+        : "{{ asset('videos/tortuguita1-hablando.webm') }}";    
+
+    if (!turtle) {
+        turtle = document.createElement('div');
+        turtle.id = 'turtle-mascot';
+        turtle.className = 'turtle-container speaking';
+        turtle.innerHTML = `
+            <div class="turtle-wrapper">
+                <video autoplay loop muted playsinline class="turtle-video" style="width: 160px;">
+                    <source src="${turtleVideo}" type="video/webm">
+                </video>
+            </div>
+        `;
+        document.body.appendChild(turtle);
+    } else {
+        turtle.classList.add('speaking');
+        const videoSource = turtle.querySelector('.turtle-video source');
+        if (videoSource) {
+            videoSource.src = turtleVideo;
+            turtle.querySelector('.turtle-video').load();
+        }
+    }
+    turtle.classList.add('active');
+    turtle.querySelector('.turtle-video')?.play();
+}
+
+function hideTurtle() {
+    const turtle = document.getElementById('turtle-mascot');
+    if (turtle) {
+        turtle.classList.remove('active', 'speaking');
+        const video = turtle.querySelector('.turtle-video');
+        if (video) video.pause();
+    }
+}
 document.addEventListener('DOMContentLoaded', function () {
 
     const links = [...document.querySelectorAll('.syllabus-link')];
@@ -2492,6 +2536,7 @@ video.addEventListener('ended', function videoEnded() {
     function readCurrentPanel() {
         const panel = document.querySelector('.content-panel:not([style*="display: none"])');
         if (!panel) return;
+        resolveTurtleVoice(panel, false);
 
         // 1. BUSCAR VIDEOS (tag video directo)
         let video = panel.querySelector('video:not(.turtle-video)');
@@ -2705,7 +2750,8 @@ for (let iframe of allIframes) {
             return;
         }
 
-        console.log(`📄 PDF tiene ${pdfInfo.totalPages} páginas`);
+        // Asegurar que empiece desde la diapositiva 1
+        while (window.navigatePdfPage(pdfId, 'prev')) {}
 
         let currentPdfPage = 1;
 
@@ -2720,7 +2766,10 @@ for (let iframe of allIframes) {
             }
 
             if (currentPdfPage > 1) {
+                resolveTurtleVoice(panel, true);
                 window.navigatePdfPage(pdfId, 'next');
+            } else {
+                resolveTurtleVoice(panel, false);
             }
 
             await new Promise(resolve => setTimeout(resolve, 500));
@@ -2749,7 +2798,7 @@ for (let iframe of allIframes) {
                             hideTurtle();
                             currentPdfPage++;
                             if (autoplayActive) {
-                                setTimeout(() => readNextPage(), 1000);
+                                setTimeout(() => readNextPage(), 900);
                             }
                         }
                     );
@@ -2768,18 +2817,43 @@ for (let iframe of allIframes) {
     }
 
     function advanceToNext() {
-        if (!autoplayActive) return;
+    if (!autoplayActive) return;
 
-        console.log('➡️ Avanzando al siguiente...');
-        window.currentTurtleIndex = (window.currentTurtleIndex + 1) % 2;
-
-        showIndex(index + 1);
-
-        setTimeout(() => {
-            if (autoplayActive) startAutoplay();
-        }, 500);
+    if (index + 1 >= links.length) {
+        console.log('🏁 Fin del curso alcanzado - deteniendo Autoplay');
+        autoplayActive = false;
+        btnAutoplay.textContent = '▶️ Autoplay';
+        btnAutoplay.style.background = '';
+        hideTurtle();
+        return;
     }
 
+    const nextTarget = links[index + 1]?.dataset.target;
+    const nextPanel = nextTarget ? document.querySelector(nextTarget) : null;
+    resolveTurtleVoice(nextPanel, true);
+
+    showIndex(index + 1);
+
+    setTimeout(() => {
+        if (autoplayActive) startAutoplay();
+    }, 500);
+}
+document.getElementById('userVoiceSelector')?.addEventListener('change', function () {
+    const panel = document.querySelector('.content-panel:not([style*="display: none"])');
+    resolveTurtleVoice(panel, false);
+
+    if (autoplayActive || window.isReading) {
+        window.speechSynthesis.cancel();
+        if (window.currentAudio) {
+            window.currentAudio.pause();
+            window.currentAudio = null;
+        }
+        hideTurtle();
+        if (autoplayActive) {
+            startAutoplay();
+        }
+    }
+});
     function tryDetectIframeVideoDuration(iframe, showTurtle, turtleVoice) {
         console.log('🔍 Intentando detectar duración del video en iframe...');
 
@@ -3128,7 +3202,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         const height = viewport.height;
 
                         // Detectar orientación: horizontal = 0.75, vertical = 1.3
-                        const scale = width > height ? 0.75 : 1.3;
+                        const scale = width > height ? 1.5 : 1.3;
 
                         const scaledViewport = page.getViewport({ scale: scale });
                         viewer.canvas.height = scaledViewport.height;
@@ -3171,7 +3245,7 @@ document.addEventListener('DOMContentLoaded', function() {
             let scale;
             if (width > height) {
                 // PDF HORIZONTAL (landscape) - perfecto como está
-                scale = 0.75;
+                scale = 1.5;
                 console.log(`📄 PDF ${pdfId} página ${pageNum} - HORIZONTAL - Escala: 0.75`);
             } else {
                 // PDF VERTICAL (portrait) - escala mayor para mejor legibilidad
@@ -4436,5 +4510,286 @@ function ocultarPeriodo(irAlTema) {
 document.addEventListener('click', (e) => {
     if (e.target.closest('.syllabus-link, #btnPrev, #btnNext, #btnAutoplay')) ocultarPeriodo(false);
 }, true);
+</script>
+<style>
+    .file-viewer > div[style*="overflow: auto"] {
+        max-height: none !important;
+        overflow: hidden !important;
+        background: #ffffff !important;
+        border-radius: 10px;
+    }
+    .file-viewer canvas[data-pdf-id] {
+        width: 100% !important;
+        height: auto !important;
+        display: block !important;
+    }
+</style>
+<style>
+    /* 1. Elimina por completo el brinco vertical anterior */
+    @keyframes turtleTalkBounce {
+        0%, 100% { transform: none !important; }
+    }
+
+    #turtle-mascot {
+        position: fixed;
+        bottom: 30px;
+        right: 30px;
+        cursor: grab !important;
+        z-index: 999999 !important;
+        touch-action: none !important;
+        user-select: none !important;
+        pointer-events: auto !important;
+        animation: none !important;
+        transform: none !important;
+        overflow: visible !important;
+        transition: filter 0.3s ease;
+    }
+
+    #turtle-mascot:active {
+        cursor: grabbing !important;
+    }
+
+    /* Pivote anclado en los pies (50% 92%) para que gire en su propio eje sin saltar */
+    #turtle-mascot .turtle-wrapper {
+        position: relative;
+        transform-origin: 50% 92% !important;
+        pointer-events: none !important;
+        overflow: visible !important;
+        will-change: transform;
+        transition: transform 0.35s ease;
+    }
+
+    #turtle-mascot video {
+        pointer-events: none !important;
+        display: block;
+    }
+
+    /* --- 4 ANIMACIONES DISTINTAS SOBRE SU PROPIO EJE (SIN BRINCAR) --- */
+
+    /* Gesto 1: Señalando / explicando hacia la diapositiva */
+    @keyframes turtlePointSlide {
+        0%, 100% { transform: rotate(0deg) skewX(0deg); }
+        25%      { transform: rotate(-6deg) skewX(-2deg); }
+        60%      { transform: rotate(-4deg) skewX(-1deg); }
+        80%      { transform: rotate(1.5deg) skewX(0.5deg); }
+    }
+
+    /* Gesto 2: Asintiendo / afirmando con la cabeza y torso */
+    @keyframes turtleNodConfirm {
+        0%, 100% { transform: scaleY(1) scaleX(1) rotate(0deg); }
+        30%      { transform: scaleY(0.95) scaleX(1.03) rotate(-1.5deg); }
+        65%      { transform: scaleY(1.02) scaleX(0.99) rotate(1.5deg); }
+    }
+
+    /* Gesto 3: Balanceo amable de anfitriona */
+    @keyframes turtleHostSway {
+        0%, 100% { transform: rotate(0deg); }
+        25%      { transform: rotate(4.5deg); }
+        75%      { transform: rotate(-4.5deg); }
+    }
+
+    /* Gesto 4: Énfasis en punto importante (se acerca sutilmente con brillo) */
+    @keyframes turtleKeyEmphasis {
+        0%, 100% { transform: scale(1) rotate(0deg); }
+        40%      { transform: scale(1.06) rotate(-2.5deg); }
+        75%      { transform: scale(1.04) rotate(2deg); }
+    }
+
+    /* Reacción al arrastrarla con el mouse */
+    #turtle-mascot.is-dragging .turtle-wrapper {
+        animation: none !important;
+        transform: rotate(-7deg) scale(1.04) !important;
+    }
+
+    /* Reacción de saludo al pasar el mouse cuando está quieta */
+    #turtle-mascot:not(.speaking):hover .turtle-wrapper {
+        animation: turtleHostSway 1.6s ease-in-out infinite !important;
+    }
+
+    /* Aplicación de cada gesto mientras habla */
+    #turtle-mascot.speaking .turtle-wrapper.gesture-point {
+        animation: turtlePointSlide 3.2s ease-in-out infinite !important;
+    }
+    #turtle-mascot.speaking .turtle-wrapper.gesture-nod {
+        animation: turtleNodConfirm 2.2s ease-in-out infinite !important;
+    }
+    #turtle-mascot.speaking .turtle-wrapper.gesture-sway {
+        animation: turtleHostSway 3s ease-in-out infinite !important;
+    }
+    #turtle-mascot.speaking .turtle-wrapper.gesture-emphasis {
+        animation: turtleKeyEmphasis 2.8s ease-in-out infinite !important;
+        filter: drop-shadow(0 6px 14px rgba(197, 155, 39, 0.45));
+    }
+
+    /* Globito expresivo sobre su cabeza (completo y sin recortes) */
+    .turtle-mood-bubble {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        z-index: 10;
+        background: #ffffff;
+        border: 2px solid #c59b27;
+        border-radius: 16px;
+        padding: 4px 10px;
+        font-size: 16px;
+        line-height: 1.2;
+        box-shadow: 0 4px 10px rgba(13, 34, 64, 0.18);
+        opacity: 0;
+        transform: scale(0.7);
+        transition: opacity 0.3s ease, transform 0.3s ease;
+        pointer-events: none !important;
+    }
+    .turtle-mood-bubble.visible {
+        opacity: 1;
+        transform: scale(1);
+    }
+</style>
+
+<script>
+    // Quita el estilo viejo del brinco si sigue en el DOM
+    document.getElementById('turtle-anim-styles')?.remove();
+
+    const TURTLE_GESTURES = ['gesture-point', 'gesture-nod', 'gesture-sway', 'gesture-emphasis'];
+    const TURTLE_ICONS = ['📖', '💡', '✨', '👍'];
+    let gestureStep = 0;
+    let gestureTimer = null;
+
+    function ensureTurtleExtras(turtleEl) {
+        if (!turtleEl) return;
+        const wrapper = turtleEl.querySelector('.turtle-wrapper');
+        if (wrapper && !wrapper.querySelector('.turtle-mood-bubble')) {
+            const bubble = document.createElement('span');
+            bubble.className = 'turtle-mood-bubble';
+            bubble.textContent = '👋';
+            wrapper.appendChild(bubble);
+        }
+    }
+
+    function showMoodIcon(turtleEl, icon, duration = 2200) {
+        const bubble = turtleEl?.querySelector('.turtle-mood-bubble');
+        if (!bubble) return;
+        bubble.textContent = icon;
+        bubble.classList.add('visible');
+        clearTimeout(bubble._t);
+        bubble._t = setTimeout(() => bubble.classList.remove('visible'), duration);
+    }
+
+    function applyNextGesture(turtleEl) {
+        const wrapper = turtleEl?.querySelector('.turtle-wrapper');
+        if (!wrapper) return;
+        wrapper.classList.remove(...TURTLE_GESTURES);
+        const nextGesture = TURTLE_GESTURES[gestureStep % TURTLE_GESTURES.length];
+        const nextIcon = TURTLE_ICONS[gestureStep % TURTLE_ICONS.length];
+        wrapper.classList.add(nextGesture);
+        showMoodIcon(turtleEl, nextIcon, 2000);
+        gestureStep++;
+    }
+
+    function startExpressiveGestures(turtleEl) {
+        if (!turtleEl) return;
+        ensureTurtleExtras(turtleEl);
+        turtleEl.classList.add('active', 'speaking');
+
+        const vid = turtleEl.querySelector('.turtle-video');
+        if (vid) {
+            vid.playbackRate = 1.0; // Velocidad original del video
+            vid.play().catch(() => {});
+        }
+
+        applyNextGesture(turtleEl);
+        clearInterval(gestureTimer);
+        gestureTimer = setInterval(() => {
+            if (turtleEl.classList.contains('speaking')) {
+                applyNextGesture(turtleEl);
+            } else {
+                clearInterval(gestureTimer);
+            }
+        }, 3600);
+    }
+
+    const _origShowTurtle = window.showTurtle;
+    window.showTurtle = function() {
+        let turtle = document.getElementById('turtle-mascot');
+        const targetSrc = window.currentTurtleIndex === 0
+            ? "{{ asset('videos/tortuguita-hablando.webm') }}"
+            : "{{ asset('videos/tortuguita1-hablando.webm') }}";
+
+        if (!turtle) {
+            _origShowTurtle();
+            startExpressiveGestures(document.getElementById('turtle-mascot'));
+            return;
+        }
+        const vid = turtle.querySelector('.turtle-video');
+        const srcEl = vid?.querySelector('source');
+        if (vid && srcEl && !srcEl.src.endsWith(targetSrc.split('/').pop())) {
+            srcEl.src = targetSrc;
+            vid.load();
+        }
+        startExpressiveGestures(turtle);
+    };
+
+    const _origShowTurtleVoice = window.showTurtleWithVoice;
+    window.showTurtleWithVoice = function(voiceIndex) {
+        _origShowTurtleVoice(voiceIndex);
+        startExpressiveGestures(document.getElementById('turtle-mascot'));
+    };
+
+    const _origHideTurtle = window.hideTurtle;
+    window.hideTurtle = function() {
+        clearInterval(gestureTimer);
+        const turtle = document.getElementById('turtle-mascot');
+        turtle?.querySelector('.turtle-wrapper')?.classList.remove(...TURTLE_GESTURES);
+        _origHideTurtle();
+    };
+
+    // Arrastre delimitado dentro de la ventana + reacción al moverla
+    document.addEventListener('DOMContentLoaded', () => {
+        let activeDrag = null;
+        let startX = 0, startY = 0;
+
+        document.addEventListener('pointerdown', (e) => {
+            const turtle = e.target.closest('#turtle-mascot');
+            if (!turtle) return;
+
+            ensureTurtleExtras(turtle);
+            activeDrag = turtle;
+            turtle.classList.add('is-dragging');
+            showMoodIcon(turtle, '🐢', 1200);
+
+            const rect = turtle.getBoundingClientRect();
+            startX = e.clientX - rect.left;
+            startY = e.clientY - rect.top;
+
+            turtle.style.setProperty('cursor', 'grabbing', 'important');
+            turtle.setPointerCapture(e.pointerId);
+            e.preventDefault();
+        });
+
+        document.addEventListener('pointermove', (e) => {
+            if (!activeDrag) return;
+
+            let x = e.clientX - startX;
+            let y = e.clientY - startY;
+
+            const maxX = window.innerWidth - activeDrag.offsetWidth;
+            const maxY = window.innerHeight - activeDrag.offsetHeight;
+
+            x = Math.max(0, Math.min(x, maxX));
+            y = Math.max(0, Math.min(y, maxY));
+
+            activeDrag.style.setProperty('left', `${x}px`, 'important');
+            activeDrag.style.setProperty('top', `${y}px`, 'important');
+            activeDrag.style.setProperty('bottom', 'auto', 'important');
+            activeDrag.style.setProperty('right', 'auto', 'important');
+        });
+
+        document.addEventListener('pointerup', (e) => {
+            if (!activeDrag) return;
+            activeDrag.classList.remove('is-dragging');
+            activeDrag.style.setProperty('cursor', 'grab', 'important');
+            try { activeDrag.releasePointerCapture(e.pointerId); } catch (err) {}
+            activeDrag = null;
+        });
+    });
 </script>
 @endsection

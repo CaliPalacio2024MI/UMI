@@ -49,6 +49,15 @@
                         <input type="file" name="file" id="file" class="form-control">
                     </div>
 
+                    <div class="form-group">
+                        <label for="turtle_voice">🐢 Voz del Narrador</label>
+                        <select name="turtle_voice" id="turtle_voice" class="form-control">
+                            <option value="2" selected>🐢 Ambos (Alternado)</option>
+                            <option value="0">🐢 Tobi (Voz masculina)</option>
+                            <option value="1">🐢 Mely (Voz femenina)</option>
+                        </select>
+                    </div>
+
                     <div class="form-actions">
                         <button type="submit" class="btn-primary">+ Añadir Tema</button>
                     </div>
@@ -68,6 +77,15 @@
                         
                         <div class="topic-info">
                             <h4 style="margin: 0; color: #333; font-weight: bold;">{{ $template->title }}</h4>
+                            <span style="display: inline-block; margin-top: 4px; font-size: 0.78rem; background: #eef2ff; color: #3730a3; padding: 2px 8px; border-radius: 12px; font-weight: 600;">
+                                @if(($template->turtle_voice ?? 2) == 0)
+                                    🐢 Voz: Tobi
+                                @elseif(($template->turtle_voice ?? 2) == 1)
+                                    🐢 Voz: Mely
+                                @else
+                                    🐢 Voz: Ambos (Alternado)
+                                @endif
+                            </span>
                             <p style="margin: 5px 0 0; color: #666; font-size: 0.9rem;">
                                 {{ Str::limit($template->description, 100) }}
                             </p>

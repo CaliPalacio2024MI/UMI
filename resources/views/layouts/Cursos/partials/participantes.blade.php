@@ -121,6 +121,13 @@
                 <h5 id="groupModalTitle">Asignar participantes</h5>
                 <span id="groupModalHorario" class="umi-gm-sub"></span>
             </div>
+            
+            {{-- CHECKBOX MAESTRO: ABIERTO PARA TODOS --}}
+            <div style="margin-left: auto; margin-right: 20px; display: flex; align-items: center; gap: 8px;">
+                <input type="checkbox" id="gmOpenForAll" style="width: 18px; height: 18px; cursor: pointer;">
+                <label for="gmOpenForAll" style="font-weight: 700; color: #1e8449; cursor: pointer; margin: 0; font-size: 0.95rem;">Abierto para todos</label>
+            </div>
+            
             <button type="button" class="umi-gm-close" id="groupModalClose" aria-label="Cerrar">&times;</button>
         </div>
 
@@ -214,6 +221,7 @@
         content: $('groupModalContent'), property: $('gmProperty'), propertyLabel: $('gmPropertyLabel'),
         columns: $('gmColumns'), type: $('gmType'), min: $('gmMin'), max: $('gmMax'), counter: $('gmCounter'),
         save: $('groupModalSave'), cancel: $('groupModalCancel'), close: $('groupModalClose'),
+        openForAll: $('gmOpenForAll')
     };
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || @json(csrf_token());
     const catalogTpl = @json($pp_catalogUrl);
@@ -233,6 +241,7 @@
         sessionId = id;
         confirmEmpty = false;
         el.horario.textContent = label || '';
+        el.openForAll.checked = false; // Resetear checkbox maestro
         overlay.classList.add('is-open');
         overlay.setAttribute('aria-hidden', 'false');
         load(null, true);
@@ -275,6 +284,11 @@
             el.type.value = saved?.type || 'abierto';
             el.min.value = saved?.min_participants ?? '';
             el.max.value = saved?.max_participants ?? '';
+            
+            // Si el tipo de grupo es abierto, marcar el checkbox maestro
+            if(el.type.value === 'abierto' && saved && Object.keys(saved).length > 0) {
+                el.openForAll.checked = true;
+            }
         }
         // Varias propiedades: la propiedad activa ya viene marcada si no hay nada guardado
         if (!(sameUnitAsSaved && saved.selections && Object.keys(saved.selections).length)) {
@@ -424,12 +438,50 @@
         }
     }
 
+    // ==========================================
+    // LÓGICA DEL CHECKBOX "ABIERTO PARA TODOS"
+    // ==========================================
+    el.openForAll.addEventListener('change', (e) => {
+        const isChecked = e.target.checked;
+        
+        if (isChecked) {
+            // 1. Simular clic en "Todos" del primer nivel (ej. Propiedades/Clasificaciones)
+            const firstLevelKey = catalog.levels[0].key;
+            const btnAllFirstLevel = document.querySelector(`button[data-gm-all="${firstLevelKey}"]`);
+            if (btnAllFirstLevel) btnAllFirstLevel.click();
+            
+            // 2. Para asegurar que todos los subniveles y personas se marquen, iteramos y marcamos todo
+            setTimeout(() => {
+                catalog.levels.forEach((lv) => {
+                    const btnAllLevel = document.querySelector(`button[data-gm-all="${lv.key}"]`);
+                    if (btnAllLevel) btnAllLevel.click();
+                });
+                // Finalmente, marcamos a todas las personas
+                const btnAllPeople = document.querySelector(`button[data-gm-all="people"]`);
+                if (btnAllPeople) btnAllPeople.click();
+            }, 100); 
+            // Usamos setTimeout breve para darle tiempo al DOM de procesar el cascade del nivel 1
+        } else {
+            // Si desmarca, limpiamos todo
+            catalog.levels.forEach(lv => selected[lv.key].clear());
+            selected.people.clear();
+            render();
+        }
+    });
+    // ==========================================
+
     overlay.addEventListener('change', (e) => {
         const cb = e.target.closest('input[type="checkbox"][data-kind]');
         if (!cb) return;
         const kind = cb.dataset.kind;
         const id = Number(cb.value);
         if (cb.checked) selected[kind].add(id); else selected[kind].delete(id);
+        
+        // Si el usuario cambia algo manualmente, evaluamos si desmarcar "Abierto para todos"
+        if(!cb.checked && el.openForAll.checked) {
+            el.openForAll.checked = false;
+        }
+
         if (kind === 'people') { updateCounter(); return; }
         cascade(catalog.levels.findIndex((lv) => lv.key === kind), [id], cb.checked);
         render();
@@ -440,6 +492,7 @@
         if (!btn) return;
         const all = btn.hasAttribute('data-gm-all');
         const kind = all ? btn.dataset.gmAll : btn.dataset.gmNone;
+        
         if (kind === 'people') {
             if (all) visiblePeople().forEach((p) => selected.people.add(p.id)); else selected.people.clear();
             render();

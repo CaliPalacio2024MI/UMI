@@ -51,79 +51,90 @@
     ========================================== --}}
     <div style="flex-grow: 1; min-width: 0; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
         
-        {{-- BOTONES SUPERIORES (Usando clases originales e iconos reducidos) --}}
+        {{-- BOTONES SUPERIORES --}}
         <div class="course-controls presencial-actions" style="width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 12px; margin-bottom: 25px;">
             
             <a id="btn-download-session-pdf"
                href="#"
                onclick="exportFilteredPDF(); return false;"
-               class="btn-presencial-action">
+               class="btn-presencial-action"
+               style="margin-left: auto;">
                 <i class="fa-solid fa-download" style="font-size: 0.85rem; margin-right: 4px;"></i>
                 Descargar PDF
             </a>
-            
-            <button type="button" 
-                    id="btn-scan-qr"
-                    class="btn-presencial-action" 
-                    onclick="alert('Esta es una vista virtual. El escaneo por QR opera en cursos presenciales.')">
-                <i class="fa-solid fa-qrcode" style="font-size: 0.85rem; margin-right: 4px;"></i>
-                Escanear QR
-            </button>
 
             <button type="button" 
                     class="btn-presencial-action btn-presencial-exit" 
-                    style="margin-left: auto;"
                     onclick="window.location.href='{{ route('Cursos.index') }}'">
                 <i class="fa-solid fa-right-from-bracket" style="font-size: 0.85rem; margin-right: 4px;"></i>
                 Salir
             </button>
         </div>
 
-        {{-- MENSAJE INICIAL (Visible por defecto) --}}
+        {{-- MENSAJE INICIAL --}}
         <div id="empty-state-message" style="display: flex; justify-content: center; align-items: center; height: 300px; color: #9ca3af; font-size: 1.1rem;">
             Selecciona un período para ver el grupo
         </div>
 
-        {{-- CONTENEDOR DE LA TABLA (Oculto por defecto) --}}
+        {{-- CONTENEDOR DE LA TABLA --}}
         <div id="table-data-container" class="presencial-table-viewer" style="display: none; overflow-x: auto;">
             <table class="selected-users-table presencial-users-table" id="attendanceTable" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.95rem;">
                 <thead style="background-color: #f3f4f6;">
                     <tr>
                         <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">#</th>
                         <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Nombre Completo</th>
-                        <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Email</th>
-                        <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Período</th>
-                        <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Fecha Asist.</th>
+                        <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Departamento</th>
+                        <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Puesto</th>
+                        <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Fecha término</th>
                         <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Hora</th>
                         <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Progreso</th>
-                        <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Calificación</th>
+                        <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Calificación final</th>
                         <th style="padding: 12px 16px; color: #374151; font-weight: 600; border-bottom: 1px solid #e5e7eb;">Estado</th>
                     </tr>
                 </thead>
                 <tbody style="background-color: #ffffff;">
                     @forelse($attendances as $index => $attendance)
                     <tr class="attendance-row" data-period-id="{{ $attendance['period_id'] ?? '' }}" style="border-bottom: 1px solid #e5e7eb;">
+                        
                         <td style="padding: 12px 16px; color: #6b7280;">{{ $index + 1 }}</td>
                         <td style="padding: 12px 16px; font-weight: 500; color: #111827;">{{ $attendance['nombre'] }}</td>
-                        <td style="padding: 12px 16px; color: #6b7280;">{{ $attendance['email'] ?? $attendance['correo'] ?? 'N/A' }}</td>
-                        <td style="padding: 12px 16px; color: #6b7280;">{{ $attendance['period_name'] ?? 'Sin período' }}</td>
                         
+                        {{-- Departamento y Puesto --}}
+                        <td style="padding: 12px 16px; color: #6b7280;">{{ $attendance['department_name'] ?? $attendance['departamento'] ?? 'N/A' }}</td>
+                        <td style="padding: 12px 16px; color: #6b7280;">{{ $attendance['workstation_name'] ?? $attendance['puesto'] ?? 'N/A' }}</td>
+                        
+                        {{-- Lógica de Progreso y Fecha de Término --}}
+                        @php
+                            $isCompleted = ($attendance['progress'] >= 100);
+                            $fechaTermino = null;
+                            
+                            // Solo buscamos fecha de completado SI el progreso es 100%. 
+                            if ($isCompleted && !empty($attendance['completed_at'])) {
+                                $fechaTermino = $attendance['completed_at'];
+                            } elseif ($isCompleted && !empty($attendance['updated_at'])) {
+                                $fechaTermino = $attendance['updated_at'];
+                            }
+                        @endphp
+                        
+                        {{-- Fecha de Término --}}
                         <td style="padding: 12px 16px; color: #374151;">
-                            @if($attendance['started_at'])
-                                {{ \Carbon\Carbon::parse($attendance['started_at'])->format('d/m/Y') }}
+                            @if($isCompleted && $fechaTermino)
+                                {{ \Carbon\Carbon::parse($fechaTermino)->format('d/m/Y') }}
                             @else
                                 <span style="color: #9ca3af;">-</span>
                             @endif
                         </td>
 
+                        {{-- Hora de Término --}}
                         <td style="padding: 12px 16px; color: #374151; font-weight: 600;">
-                            @if($attendance['started_at'])
-                                {{ \Carbon\Carbon::parse($attendance['started_at'])->format('H:i') }}
+                            @if($isCompleted && $fechaTermino)
+                                {{ \Carbon\Carbon::parse($fechaTermino)->format('H:i') }}
                             @else
                                 <span style="color: #9ca3af;">-</span>
                             @endif
                         </td>
 
+                        {{-- Progreso --}}
                         <td style="padding: 12px 16px;">
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <div style="flex-grow: 1; background: #e5e7eb; border-radius: 9999px; height: 8px; overflow: hidden; width: 60px;">
@@ -133,6 +144,7 @@
                             </div>
                         </td>
 
+                        {{-- Calificación Final --}}
                         <td style="padding: 12px 16px;">
                             @if($attendance['final_score'] !== null)
                                 <span style="background: {{ $attendance['final_score'] >= 60 ? '#d1fae5' : '#fee2e2' }}; color: {{ $attendance['final_score'] >= 60 ? '#065f46' : '#991b1b' }}; padding: 4px 8px; border-radius: 9999px; font-weight: 600; font-size: 0.75rem;">
@@ -143,11 +155,44 @@
                             @endif
                         </td>
 
+                        {{-- ESTADO: En progreso, Completado o Extemporáneo --}}
                         <td style="padding: 12px 16px;">
-                            @if($attendance['progress'] >= 100 && $attendance['final_score'] !== null)
-                                <span style="color: #059669; font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 4px;"><i class="fa-solid fa-check"></i> Completado</span>
+                            @php
+                                $isExtemporaneo = false;
+                                
+                                if ($isCompleted && $fechaTermino) {
+                                    $periodEndDate = null;
+                                    // Buscar la fecha final del periodo asignado
+                                    foreach($periods as $p) {
+                                        if($p->id == ($attendance['period_id'] ?? '')) {
+                                            $periodEndDate = \Carbon\Carbon::parse($p->end_date)->endOfDay();
+                                            break;
+                                        }
+                                    }
+                                    
+                                    $completionDate = \Carbon\Carbon::parse($fechaTermino);
+
+                                    // Si terminó después de la fecha de fin del periodo, es extemporáneo
+                                    if ($periodEndDate && $completionDate->gt($periodEndDate)) {
+                                        $isExtemporaneo = true;
+                                    }
+                                }
+                            @endphp
+
+                            @if($isCompleted)
+                                @if($isExtemporaneo)
+                                    <span style="color: #800020; font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 4px;" title="Terminado fuera de la fecha del período">
+                                        <i class="fa-solid fa-clock-rotate-left"></i> Extemporáneo
+                                    </span>
+                                @else
+                                    <span style="color: #059669; font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 4px;">
+                                        <i class="fa-solid fa-check"></i> Completado
+                                    </span>
+                                @endif
                             @else
-                                <span style="color: #d97706; font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 4px;"><i class="fa-solid fa-clock"></i> En progreso</span>
+                                <span style="color: #d97706; font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 4px;">
+                                    <i class="fa-solid fa-clock"></i> En progreso
+                                </span>
                             @endif
                         </td>
                     </tr>

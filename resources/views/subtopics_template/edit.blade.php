@@ -49,12 +49,21 @@
                         @endif
                     </div>
 
+                    <div class="form-group">
+                        <label for="turtle_voice" style="font-weight: bold;">🐢 Voz del Narrador</label>
+                        <select name="turtle_voice" id="turtle_voice" class="form-control">
+                            <option value="2" {{ ($template->turtle_voice ?? 2) == 2 ? 'selected' : '' }}>🐢 Ambos (Alternado)</option>
+                            <option value="0" {{ ($template->turtle_voice ?? 2) == 0 ? 'selected' : '' }}>🐢 Tobi (Voz masculina)</option>
+                            <option value="1" {{ ($template->turtle_voice ?? 2) == 1 ? 'selected' : '' }}>🐢 Mely (Voz femenina)</option>
+                        </select>
+                    </div>
+
                     <div class="form-actions" style="margin-top: 20px;">
                         {{-- Botón guardar cambios --}}
                         <button type="submit" class="btn-primary" style="background-color: #1a3a63; border: none; padding: 10px 20px;">
                             Guardar Cambios
                         </button>
-                        <a href="{{ route('templates.index') }}" style="text-decoration: none; color: #666; margin-left: 15px; font-weight: bold;">Cancelar</a>
+                        <a href="{{ route('subtopics_template.index') }}" style="text-decoration: none; color: #666; margin-left: 15px; font-weight: bold;">Cancelar</a>
                     </div>
                 </form>
             </div>
@@ -63,7 +72,7 @@
         {{-- Columna del listado (DERECHA) --}}
         <div class="topics-list">
             <div class="list-header">
-                <h3>Otros Temas en la Biblioteca</h3>
+                <h3>Otros Subtemas en la Biblioteca</h3>
             </div>
 
             <div class="list-container">
@@ -77,6 +86,15 @@
                             <h4 style="margin: 0; color: {{ $item->id == $template->id ? '#1a3a63' : '#333' }}; font-weight: bold;">
                                 {{ $item->title }}
                             </h4>
+                            <span style="display: inline-block; margin-top: 4px; font-size: 0.78rem; background: #eef2ff; color: #3730a3; padding: 2px 8px; border-radius: 12px; font-weight: 600;">
+                                @if(($item->turtle_voice ?? 2) == 0)
+                                    🐢 Voz: Tobi
+                                @elseif(($item->turtle_voice ?? 2) == 1)
+                                    🐢 Voz: Mely
+                                @else
+                                    🐢 Voz: Ambos (Alternado)
+                                @endif
+                            </span>
                             <p style="margin: 5px 0 0; color: #666; font-size: 0.85rem;">
                                 {{ Str::limit($item->description, 80) }}
                             </p>
@@ -84,7 +102,7 @@
 
                         <div class="topic-actions">
                             @if($item->id != $template->id)
-                            <a href="{{ route('subtopics_template.edit', $template->id) }}" title="Editar Subtema" style="color: #010a16; font-size: 1.2rem; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.2)'" onmouseout="this.style.transform='scale(1)'">
+                            <a href="{{ route('subtopics_template.edit', $item->id) }}" title="Editar Subtema" style="color: #010a16; font-size: 1.2rem; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.2)'" onmouseout="this.style.transform='scale(1)'">
                                 <i class="fas fa-edit"></i>
                             </a>
                             @endif 

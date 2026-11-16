@@ -20,7 +20,7 @@ class TopicsController extends Controller
         //Cargar temas de biblioteca
         $topicTemplates = TopicTemplate::orderBy('title')->get();
         //Para que los temas cargados en cursos se muestren en subtemas
-        $courseTopics = Topics::where('course_id', $course->id) ->orderBy('title') ->get();
+        $courseTopics = Topics::where('course_id', $course->id)->orderBy('title')->get();
         //Para los subtemas
         $subtopicTemplates = SubtopicTemplate::orderBy('title')->get();
         // ✅ Cargar topics ORDENADOS por 'order'
@@ -50,13 +50,15 @@ class TopicsController extends Controller
                 $template = TopicTemplate::find($templateId);
 
                 $maxOrder = Topics::where('course_id', $request->course_id)->max('order');
-                $order = $maxOrder !==null ? $maxOrder + 1 : 0;
+                $order = $maxOrder !== null ? $maxOrder + 1 : 0;
 
                 Topics::create([
                     'course_id' => $request->course_id,
                     'title' => $template->title,
                     'description' => $template->description,
                     'file_path' => $template->file_path,
+                    'turtle_voice' => $template->turtle_voice ?? 2,
+                    'show_turtle' => true,
                     'order' => $order,
                 ]);
             }

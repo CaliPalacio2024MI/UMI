@@ -469,6 +469,7 @@
             <select name="turtle_voice" id="edit_topic_turtle_voice" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
                 <option value="0">🐢 Toby</option>
                 <option value="1">🐢 Mely</option>
+                <option value="2">🐢 Ambos (Alternado)</option>
             </select>
             <small style="display: block; margin-top: 5px; color: #666;">
                 La tortuguita aparecerá durante todo el video
