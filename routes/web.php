@@ -583,24 +583,42 @@ Route::middleware(['auth'])->group(function () {
     // ==========================================================================
 // 5. SÍNTESIS DE VOZ CLONADA (ELEVENLABS - TOBI Y MELY)
 // ==========================================================================
-Route::middleware(['auth'])->post('/tts/elevenlabs', function (\Illuminate\Http\Request $request) {
-    $text = trim((string) $request->input('text', ''));
-    $character = (int) $request->input('character', 0); // 0 = Tobi, 1 = Mely
+// Reemplaza ÚNICAMENTE el bloque actual que inicia en:
+// Route::middleware(['auth'])->post('/tts/elevenlabs'...
+// y termina en: })->name('tts.elevenlabs');
 
-    if ($text === '') {
-        return response()->json(['fallback' => true]);
-    }
+Route::middleware(['auth'])->post('/tts/elevenlabs', function (\Illuminate\Http\Request $request) {
+    $validated = $request->validate([
+        'text' => 'required|string|max:5000',
+        'voice' => 'nullable|string|in:toby,meli,male,female',
+        // Compatibilidad con versiones anteriores que enviaban character = 0/1.
+        'character' => 'nullable|integer|in:0,1',
+    ]);
+
+    $text = trim($validated['text']);
+    $voice = $validated['voice'] ?? (((int) ($validated['character'] ?? 0)) === 1 ? 'meli' : 'toby');
 
     $apiKey = env('ELEVENLABS_API_KEY');
-    $voiceId = $character === 1
-        ? env('ELEVENLABS_VOICE_MELY')
-        : env('ELEVENLABS_VOICE_TOBI');
+    $voiceIds = [
+        'toby' => env('ELEVENLABS_VOICE_TOBI'),
+        'meli' => env('ELEVENLABS_VOICE_MELY'),
+        'male' => env('ELEVENLABS_VOICE_BRIAN'),
+        'female' => env('ELEVENLABS_VOICE_VERONICA'),
+    ];
+    $voiceId = $voiceIds[$voice] ?? null;
 
-    if (!$apiKey || !$voiceId) {
-        return response()->json(['fallback' => true, 'reason' => 'Faltan claves en .env']);
+    if ($text === '') {
+        return response()->json(['fallback' => true, 'reason' => 'No se recibió texto.']);
     }
 
-    // Caché: si este texto con esta voz ya se generó antes, lo reproduce sin gastar créditos
+    if (!$apiKey || !$voiceId) {
+        return response()->json([
+            'fallback' => true,
+            'reason' => 'Falta la API Key activa o el Voice ID para la voz seleccionada.',
+        ]);
+    }
+
+    // Caché independiente para cada voz y texto.
     $hash = md5($voiceId . '|' . $text);
     $filePath = "tts_cache/{$hash}.mp3";
 
@@ -626,11 +644,19 @@ Route::middleware(['auth'])->post('/tts/elevenlabs', function (\Illuminate\Http\
             return response()->json(['url' => asset('storage/' . $filePath)]);
         }
 
-        \Log::error('Error ElevenLabs:', ['status' => $response->status(), 'body' => $response->body()]);
-        return response()->json(['fallback' => true]);
+        \Log::error('Error ElevenLabs:', [
+            'voice' => $voice,
+            'status' => $response->status(),
+            'body' => $response->body(),
+        ]);
+
+        return response()->json([
+            'fallback' => true,
+            'reason' => 'ElevenLabs no pudo generar el audio. Revisa licencia, cuota y Voice ID.',
+        ]);
     } catch (\Throwable $e) {
         \Log::error('Excepción ElevenLabs: ' . $e->getMessage());
-        return response()->json(['fallback' => true]);
+        return response()->json(['fallback' => true, 'reason' => 'No fue posible conectar con ElevenLabs.']);
     }
 })->name('tts.elevenlabs');
 

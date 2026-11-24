@@ -27,7 +27,7 @@
                     <h3 style="color: white; margin: 0;">Editar Subtema</h3>
                 </div>
 
-                <form method="POST" action="{{ route('subtopics_template.update', $template->id) }}" enctype="multipart/form-data" style="padding: 20px; background: white;">
+                <form method="POST" action="{{ route('subtopics_template.update', $template->id) }}" enctype="multipart/form-data" class="umi-narration-form" style="padding: 20px; background: white;">
                     @csrf
                     @method('PUT')
 
@@ -42,21 +42,18 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="file" style="font-weight: bold;">Cambiar Archivo (Opcional)</label>
-                        <input type="file" name="file" id="file" class="form-control">
+                        <label for="file" style="font-weight: bold;">Material adjunto (PDF o video) — Opcional</label>
+                        <input type="file" name="file" id="file" class="form-control" accept=".pdf,.mp4,.doc,.docx">
                         @if($template->file_path)
                             <small class="text-muted">Archivo actual: {{ basename($template->file_path) }}</small>
                         @endif
                     </div>
 
-                    <div class="form-group">
-                        <label for="turtle_voice" style="font-weight: bold;">🐢 Voz del Narrador</label>
-                        <select name="turtle_voice" id="turtle_voice" class="form-control">
-                            <option value="2" {{ ($template->turtle_voice ?? 2) == 2 ? 'selected' : '' }}>🐢 Ambos (Alternado)</option>
-                            <option value="0" {{ ($template->turtle_voice ?? 2) == 0 ? 'selected' : '' }}>🐢 Tobi (Voz masculina)</option>
-                            <option value="1" {{ ($template->turtle_voice ?? 2) == 1 ? 'selected' : '' }}>🐢 Mely (Voz femenina)</option>
-                        </select>
-                    </div>
+                    @include('partials.narration-selectors', [
+                        'prefix' => 'subtopic-template-edit',
+                        'selectedInstructors' => \App\Support\NarrationSelection::fromModel($template)['instructors'],
+                        'selectedVoices' => \App\Support\NarrationSelection::fromModel($template)['voices']
+                    ])
 
                     <div class="form-actions" style="margin-top: 20px;">
                         {{-- Botón guardar cambios --}}
@@ -85,16 +82,20 @@
                             {{-- Título --}}
                             <h4 style="margin: 0; color: {{ $item->id == $template->id ? '#1a3a63' : '#333' }}; font-weight: bold;">
                                 {{ $item->title }}
-                            </h4>
-                            <span style="display: inline-block; margin-top: 4px; font-size: 0.78rem; background: #eef2ff; color: #3730a3; padding: 2px 8px; border-radius: 12px; font-weight: 600;">
-                                @if(($item->turtle_voice ?? 2) == 0)
-                                    🐢 Voz: Tobi
-                                @elseif(($item->turtle_voice ?? 2) == 1)
-                                    🐢 Voz: Mely
-                                @else
-                                    🐢 Voz: Ambos (Alternado)
-                                @endif
-                            </span>
+                            </h4>{{-- Configuración independiente guardada en la plantilla --}}
+                            @php
+                                $narration = \App\Support\NarrationSelection::fromModel($item);
+                                $instructorNames = ['toby' => 'Toby', 'meli' => 'Meli', 'instructor_male' => 'Instructor masculino', 'instructor_female' => 'Instructor femenino', 'none' => 'Sin instructor'];
+                                $voiceNames = ['toby' => 'Voz de Toby', 'meli' => 'Voz de Meli', 'male' => 'Voz masculina (Brian)', 'female' => 'Voz femenina (Veronica)', 'none' => 'Sin voz'];
+                            @endphp
+                            <div class="umi-selection-summary">
+                                @foreach($narration['instructors'] as $selectedInstructor)
+                                    <span class="umi-narration-chip">{{ $instructorNames[$selectedInstructor] ?? $selectedInstructor }}</span>
+                                @endforeach
+                                @foreach($narration['voices'] as $selectedVoice)
+                                    <span class="umi-narration-chip voice">{{ $voiceNames[$selectedVoice] ?? $selectedVoice }}</span>
+                                @endforeach
+                            </div>
                             <p style="margin: 5px 0 0; color: #666; font-size: 0.85rem;">
                                 {{ Str::limit($item->description, 80) }}
                             </p>
@@ -113,4 +114,6 @@
         </div>
     </div>
 </div>
+
+@include('partials.narration-validation')
 @endsection

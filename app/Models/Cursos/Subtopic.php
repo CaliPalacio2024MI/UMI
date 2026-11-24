@@ -5,32 +5,6 @@ namespace App\Models\Cursos;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Cursos\Completion;
 
-
-/**
- * @property int $id
- * @property int $topic_id
- * @property string $title
- * @property string|null $description
- * @property string|null $file_path
- * @property int $order
- * @property \Illuminate\Support\Carbon|null $created_at
- * @property \Illuminate\Support\Carbon|null $updated_at
- * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Cursos\Activities> $activities
- * @property-read int|null $activities_count
- * @property-read \App\Models\Cursos\Topics $topic
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic newModelQuery()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic newQuery()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic query()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic whereCreatedAt($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic whereDescription($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic whereFilePath($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic whereId($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic whereOrder($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic whereTitle($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic whereTopicId($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subtopic whereUpdatedAt($value)
- * @mixin \Eloquent
- */
 class Subtopic extends Model
 {
     protected $fillable = [
@@ -43,11 +17,15 @@ class Subtopic extends Model
         'show_turtle',
         'video_segments',
         'turtle_voice',
-        'order',
+        'instructor',
+        'voice',
+        'instructors',
+        'voices',
     ];
 
-    // Nuevo)
     protected $casts = [
+        'instructors' => 'array',
+        'voices' => 'array',
         'show_title' => 'boolean',
         'show_turtle' => 'boolean',
         'video_segments' => 'array',
@@ -67,5 +45,4 @@ class Subtopic extends Model
     {
         return $this->morphMany(Completion::class, 'completable');
     }
-
 }

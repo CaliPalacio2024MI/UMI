@@ -11,5 +11,14 @@ class SubtopicTemplate extends Model
         'description',
         'file_path',
         'turtle_voice',
+        'instructor',
+        'voice',
+        'instructors',
+        'voices',
+    ];
+
+    protected $casts = [
+        'instructors' => 'array',
+        'voices' => 'array',
     ];
 }

@@ -9,22 +9,20 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Storage;
 use App\Models\SubtopicTemplate;
 
+use App\Support\NarrationSelection;
+
 class SubtopicsController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
+
     public function index()
     {
-        //
+        // La ruta resource existe, pero el proyecto no utiliza actualmente este listado.
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create(Topics $topic)
     {
         $course = $topic->course;
+
         return view('course.topic.create', [
             'topic' => $topic,
             'course' => $course,
@@ -32,19 +30,21 @@ class SubtopicsController extends Controller
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request)
     {
-        // Guardar subtemas desde biblioteca
         if ($request->has('subtopic_templates') && count($request->subtopic_templates) > 0) {
-            foreach ($request->subtopic_templates as $templateId) {
-                $template = SubtopicTemplate::find($templateId);
+            $request->validate([
+                'topic_id' => 'required|exists:topics,id',
+                'subtopic_templates' => 'required|array',
+                'subtopic_templates.*' => 'integer|exists:subtopic_templates,id',
+            ]);
 
+            foreach ($request->subtopic_templates as $templateId) {
+                $template = SubtopicTemplate::findOrFail($templateId);
                 $maxOrder = Subtopic::where('topic_id', $request->topic_id)->max('order');
                 $order = $maxOrder !== null ? $maxOrder + 1 : 0;
 
+                $narration = NarrationSelection::fromModel($template);
                 Subtopic::create([
                     'topic_id' => $request->topic_id,
                     'title' => $template->title,
@@ -52,8 +52,12 @@ class SubtopicsController extends Controller
                     'file_path' => $template->file_path,
                     'order' => $order,
                     'show_title' => true,
-                    'show_turtle' => true,
+                    'show_turtle' => $narration['instructors'] !== ['none'],
                     'turtle_voice' => $template->turtle_voice ?? 2,
+                    'instructor' => $narration['instructor'],
+                    'voice' => $narration['voice'],
+                    'instructors' => $narration['instructors'],
+                    'voices' => $narration['voices'],
                 ]);
             }
 
@@ -71,21 +75,23 @@ class SubtopicsController extends Controller
             'video_segments.*.end' => 'required_with:video_segments|string',
             'video_segments.*.turtle' => 'required_with:video_segments|integer|in:0,1',
         ]);
+        $validatedData = array_merge($validatedData, NarrationSelection::validateRequest($request));
 
         $topic = Topics::findOrFail($validatedData['topic_id']);
 
         if ($request->hasFile('file')) {
-            $path = $request->file('file')->store('subtopic', 'public');
-            $validatedData['file_path'] = $path;
-            unset($validatedData['file']);
+            $validatedData['file_path'] = $request->file('file')->store('subtopic', 'public');
         }
+        unset($validatedData['file']);
 
         $validatedData['show_title'] = $request->has('show_title');
         $validatedData['show_turtle'] = $request->has('show_turtle');
-        $validatedData['turtle_voice'] = $request->input('turtle_voice', null);
+        $validatedData['turtle_voice'] = $request->input('turtle_voice');
 
-        if ($request->has('video_segments')) {
-            $validatedData['video_segments'] = $request->video_segments;
+        if ($request->has('video_segments') && !empty($request->video_segments)) {
+            $validatedData['video_segments'] = array_values($request->video_segments);
+        } else {
+            $validatedData['video_segments'] = null;
         }
 
         if (!isset($validatedData['order'])) {
@@ -98,20 +104,14 @@ class SubtopicsController extends Controller
         return back()->with('success', 'Subtema creado exitosamente.');
     }
 
-    /**
-     * Display the specified resource.
-     */
     public function show(string $id)
     {
-        //
+        // La ruta resource existe, pero el proyecto no utiliza actualmente este método.
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(string $id)
     {
-        //
+        // La edición visual de subtemas requiere una vista/flujo adicional; no se altera aquí.
     }
 
     public function update(Request $request, Subtopic $subtopic)
@@ -125,22 +125,22 @@ class SubtopicsController extends Controller
             'video_segments.*.end' => 'required_with:video_segments|string',
             'video_segments.*.turtle' => 'required_with:video_segments|integer|in:0,1',
         ]);
+        $narration = NarrationSelection::validateRequest($request);
 
-        // Actualizar campos básicos
         $subtopic->title = $request->title;
         $subtopic->description = $request->description;
         $subtopic->show_title = $request->has('show_title');
         $subtopic->show_turtle = $request->has('show_turtle');
-        $subtopic->turtle_voice = $request->input('turtle_voice', null);
+        $subtopic->turtle_voice = $request->input('turtle_voice');
+        $subtopic->instructor = $narration['instructor'];
+        $subtopic->voice = $narration['voice'];
+        $subtopic->instructors = $narration['instructors'];
+        $subtopic->voices = $narration['voices'];
 
-        // Guardar segmentos de video
-        if ($request->has('video_segments')) {
-            $subtopic->video_segments = $request->video_segments;
-        } else {
-            $subtopic->video_segments = null;
-        }
+        $subtopic->video_segments = ($request->has('video_segments') && !empty($request->video_segments))
+            ? array_values($request->video_segments)
+            : null;
 
-        // Manejar archivo si se subió uno nuevo
         if ($request->hasFile('file_path')) {
             if ($subtopic->file_path) {
                 Storage::disk('public')->delete($subtopic->file_path);
@@ -153,9 +153,6 @@ class SubtopicsController extends Controller
         return redirect()->back()->with('success', 'Subtema actualizado correctamente.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(Subtopic $subtopic)
     {
         if ($subtopic->file_path) {

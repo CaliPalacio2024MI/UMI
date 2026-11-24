@@ -8,31 +8,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Models\Cursos\Completion;
 
-/**
- * @property int $id
- * @property int $course_id
- * @property string $title
- * @property string|null $description
- * @property string|null $file_path
- * @property \Illuminate\Support\Carbon|null $created_at
- * @property \Illuminate\Support\Carbon|null $updated_at
- * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Cursos\Activities> $activities
- * @property-read int|null $activities_count
- * @property-read \App\Models\Cursos\Course $course
- * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Cursos\Subtopic> $subtopics
- * @property-read int|null $subtopics_count
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics newModelQuery()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics newQuery()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics query()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics whereCourseId($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics whereCreatedAt($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics whereDescription($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics whereFilePath($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics whereId($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics whereTitle($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Topics whereUpdatedAt($value)
- * @mixin \Eloquent
- */
 class Topics extends Model
 {
     use HasFactory;
@@ -42,31 +17,30 @@ class Topics extends Model
         'title',
         'description',
         'file_path',
-        'show_title', 
-        'show_turtle', 
+        'show_title',
+        'show_turtle',
         'video_segments',
         'turtle_voice',
+        'instructor',
+        'voice',
+        'instructors',
+        'voices',
         'order',
     ];
 
-    // ✅ AGREGAR ESTO (nuevo)
     protected $casts = [
+        'instructors' => 'array',
+        'voices' => 'array',
         'show_title' => 'boolean',
         'show_turtle' => 'boolean',
         'video_segments' => 'array',
     ];
 
-    /**
-     * Curso al que pertenece el tema
-     */
     public function course(): BelongsTo
     {
-        return $this->belongsTo(Course::class ,'course_id');
+        return $this->belongsTo(Course::class, 'course_id');
     }
 
-    /**
-     * Actividades del tema
-     */
     public function activities(): HasMany
     {
         return $this->hasMany(Activities::class, 'topic_id');

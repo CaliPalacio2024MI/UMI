@@ -5,6 +5,11 @@
 @vite(['resources/css/Cursos/topic.css','resources/js/app.js'])
 
 @section('content')
+
+@php
+    $umiInstructorNames = ['toby' => 'Toby', 'meli' => 'Meli', 'instructor_male' => 'Instructor masculino', 'instructor_female' => 'Instructor femenino', 'none' => 'Sin instructor'];
+    $umiVoiceNames = ['toby' => 'Voz de Toby', 'meli' => 'Voz de Meli', 'male' => 'Voz masculina (Brian)', 'female' => 'Voz femenina (Veronica)', 'none' => 'Sin voz'];
+@endphp
 <div class="topics-container">
 
     {{-- Mensaje de éxito --}}
@@ -53,16 +58,16 @@
                             <input type="text" id="searchTopics" class="form-control" placeholder="Buscar tema...">
                         </div>    
 
-                        <select id="topic_templates" name="topic_templates[]" class="form-control" multiple>
+                        <select id="topic_templates" name="topic_templates[]" class="form-control" multiple size="7">
                             @foreach ($topicTemplates as $topic)
-                                <option value="{{ $topic->id}}">
+                                <option value="{{ $topic->id }}">
                                     {{ $topic->title }}
-                                </option>    
+                                </option>
                             @endforeach
                         </select>
                         
                         <small class="text-muted">
-                            Puedes seleccionar varios manteniendo CTRL.
+                            Puedes seleccionar varios manteniendo CTRL. Cada tema conservará el instructor y la voz configurados en su plantilla.
                         </small>
                     </div>        
                 {{-- <form id="topic-form" action="{{ route('topics.store') }}" method="POST" enctype="multipart/form-data">
@@ -191,14 +196,15 @@
 
                         <select id="subtopic_templates" name="subtopic_templates[]" class="form-control" multiple>
                             @foreach($subtopicTemplates as $sub)
+                                @php $subNarration = \App\Support\NarrationSelection::fromModel($sub); @endphp
                                 <option value="{{ $sub->id }}">
-                                    {{ $sub->title }}
-                                </option>    
+                                    {{ $sub->title }} — {{ collect($subNarration['instructors'])->map(fn($v) => $umiInstructorNames[$v] ?? $v)->implode(' + ') }} / {{ collect($subNarration['voices'])->map(fn($v) => $umiVoiceNames[$v] ?? $v)->implode(' + ') }}
+                                </option>
                             @endforeach
                         </select>
                         
                         <small class="text-muted">
-                            Puedes seleccionar varios con CTRL
+                            Puedes seleccionar varios con CTRL. Cada subtema conservará el instructor y la voz configurados en su plantilla.
                         </small>
                     </div>        
 
@@ -404,7 +410,7 @@
                     <h3>Editando Tema</h3>
                     <p id="edit-topic-context" style="color: #007bff; font-weight: bold;"></p>
                 </div>
-                <form id="edit-topic-form" action="" method="POST" enctype="multipart/form-data">
+                <form id="edit-topic-form" action="" method="POST" enctype="multipart/form-data" class="umi-narration-form">
                     @csrf
                     @method('PUT')
                     
@@ -438,8 +444,15 @@
                         </div>
                     </div>
 
-                    {{-- OPCIONES DE TORTUGUITA CON SEGMENTOS (EDICIÓN) --}}
-<div id="edit-topic-turtle-options" style="display: none; margin-top: 15px; padding: 15px; border: 1px solid #e0e0e0; border-radius: 8px; background: #fafafa;">
+                    {{-- Selección independiente del personaje y la voz --}}
+                    @include('partials.narration-selectors', [
+                        'prefix' => 'course-edit-topic',
+                        'selectedInstructors' => ['none'],
+                        'selectedVoices' => ['none']
+                    ])
+
+                    {{-- Se conserva el ajuste heredado de segmentos de video durante la transición --}}
+                    <div id="edit-topic-turtle-options" style="display: none; margin-top: 15px; padding: 15px; border: 1px solid #e0e0e0; border-radius: 8px; background: #fafafa;">
     
     <div class="form-group">
         <label>
@@ -522,7 +535,6 @@
                         style="width: 18px; height: 18px; cursor: pointer;">
                     <span style="font-size: 14px;">🐢 Mostrar bienvenida</span>
 </label>
-                </label>
             </div>
             
             <p id="selection-context" style="font-size: 0.9em; color: #555; min-height: 1.2em;"></p>
@@ -595,7 +607,10 @@
                 
                 @forelse ($allItems as $item)
                     @if($item['type'] === 'topic')
-                        @php $topic = $item['data']; @endphp
+                        @php
+                            $topic = $item['data'];
+                            $topicNarration = \App\Support\NarrationSelection::fromModel($topic);
+                        @endphp
                         
                 <div class="topic-card" data-topic-id="{{ $topic->id }}" data-topic-title="{{ $topic->title }}">
                     <div class="card-body">
@@ -607,6 +622,10 @@
                                 <div>
                                     <h5 class="topic-title" style="font-weight: 600; font-size: 15px;">{{ $topic->title }}</h5>
                                     <p class="topic-description">{{ $topic->description }}</p>
+                                    <div class="umi-course-narration-summary">
+                                                <span class="umi-narration-chip">Instructor: {{ collect($topicNarration['instructors'])->map(fn($v) => $umiInstructorNames[$v] ?? $v)->implode(' + ') }}</span>
+                                        <span class="umi-narration-chip voice">Voz: {{ collect($topicNarration['voices'])->map(fn($v) => $umiVoiceNames[$v] ?? $v)->implode(' + ') }}</span>
+                                    </div>
                                 </div>
                             </div>
 
@@ -620,6 +639,10 @@
                                         data-show-title="{{ $topic->show_title ? '1' : '0' }}"
                                         data-show-turtle="{{ $topic->show_turtle ? '1' : '0' }}"
                                         data-turtle-voice="{{ $topic->turtle_voice ?? '0' }}"
+                                        data-instructor="{{ $topic->instructor ?? '' }}"
+                                        data-voice="{{ $topic->voice ?? '' }}"
+                                        data-instructors='@json(\App\Support\NarrationSelection::fromModel($topic)['instructors'])'
+                                        data-voices='@json(\App\Support\NarrationSelection::fromModel($topic)['voices'])'
                                         data-video-segments='@json($topic->video_segments)'
                                         data-update-url="{{ route('topics.update', $topic->id) }}"
                                         title="Editar Tema">
@@ -647,11 +670,6 @@
                                 <a href="{{ asset('storage/' . $topic->file_path) }}" target="_blank" class="text-decoration-none">
                                      Ver Archivo Adjunto
                                 </a>
-                                @if($topic->show_turtle)
-                                    <span style="font-size: 14px; color: #28a745; margin-left: 10px;">
-                                        🐢 Con {{ $topic->turtle_voice == 0 ? 'Toby' : 'Mely' }}
-                                    </span>
-                                @endif
                             </div>
                         @endif
 
@@ -696,6 +714,11 @@
                                         <div>
                                             <h6 class="subtopic-title" style="font-size: 13px">• {{ $subtopic->title }}</h6>
                                             <p class="subtopic-description" style="margin-left: 10px">{{ $subtopic->description }}</p>
+                                            <div class="umi-course-narration-summary" style="margin-left:10px;">
+                                                @php $subtopicNarration = \App\Support\NarrationSelection::fromModel($subtopic); @endphp
+                                                <span class="umi-narration-chip">Instructor: {{ collect($subtopicNarration['instructors'])->map(fn($v) => $umiInstructorNames[$v] ?? $v)->implode(' + ') }}</span>
+                                                <span class="umi-narration-chip voice">Voz: {{ collect($subtopicNarration['voices'])->map(fn($v) => $umiVoiceNames[$v] ?? $v)->implode(' + ') }}</span>
+                                            </div>
                                         </div>
                                         {{-- Botón eliminar Subtema --}}
                                         <form action="{{ route('subtopics.destroy', $subtopic) }}" method="POST" 
@@ -714,11 +737,6 @@
                                             <a href="{{ asset('storage/' . $subtopic->file_path) }}" target="_blank" class="text-decoration-none">
                                                  Ver Archivo Adjunto
                                             </a>
-                                            @if($subtopic->show_turtle)
-                                                <span style="font-size: 14px; color: #28a745; margin-left: 10px;">
-                                                    🐢 Con {{ $subtopic->turtle_voice == 0 ? 'Toby' : 'Mely' }}
-                                                </span>
-                                            @endif
                                         </div>
                                     @endif
 
@@ -788,6 +806,8 @@
         </div>
     
 </div>
+
+@include('partials.narration-validation')
 @endsection
 
 @once
@@ -1349,6 +1369,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const showTurtle = btn.dataset.showTurtle;
             const videoSegments = btn.dataset.videoSegments; // ✅ AGREGAR ESTA LÍNEA
             const turtleVoice = btn.dataset.turtleVoice;
+            const instructor = btn.dataset.instructor || '';
+            const voice = btn.dataset.voice || '';
             const updateUrl = btn.dataset.updateUrl;
 
             const editForm = document.getElementById('form-edit-topic');
@@ -1363,6 +1385,20 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit-description').value = description || '';
             document.getElementById('current-file-path').value = filePath || '';
             document.getElementById('edit-show-title').checked = (showTitle === '1');
+
+            const parseSelection = (raw, fallback) => {
+                try { const parsed = JSON.parse(raw || '[]'); return Array.isArray(parsed) && parsed.length ? parsed : fallback; }
+                catch (_) { return fallback; }
+            };
+            const selectedInstructors = parseSelection(btn.dataset.instructors, instructor ? [instructor] : ['none']);
+            const selectedVoices = parseSelection(btn.dataset.voices, voice ? [voice] : ['none']);
+            const instructorSelect = document.getElementById('course-edit-topic-instructors');
+            const voiceSelect = document.getElementById('course-edit-topic-voices');
+            [instructorSelect, voiceSelect].forEach((select, position) => {
+                if (!select) return;
+                const selectedValues = position === 0 ? selectedInstructors : selectedVoices;
+                Array.from(select.options).forEach(option => { option.selected = selectedValues.includes(option.value); });
+            });
 
             const currentFileText = document.getElementById('current-file-text');
             const editTurtleOptions = document.getElementById('edit-topic-turtle-options');
@@ -1771,7 +1807,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('searchSubtopics').addEventListener('keyup', function(){
 
         let search = this.value.toLowerCase();
-        let options = document.getElementById('suntopic_templates').options;
+        let options = document.getElementById('subtopic_templates').options;
 
         for (let i = 0; i < options.length; i++) {
             let text = options[i].text.toLowerCase();
