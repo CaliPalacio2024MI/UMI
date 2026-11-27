@@ -32,10 +32,10 @@ class SubtopicsController extends Controller
 
     public function store(Request $request)
     {
-        if ($request->has('subtopic_templates') && count($request->subtopic_templates) > 0) {
+        if ($request->input('selection_mode') === 'subtopic_templates') {
             $request->validate([
                 'topic_id' => 'required|exists:topics,id',
-                'subtopic_templates' => 'required|array',
+                'subtopic_templates' => 'required|array|min:1',
                 'subtopic_templates.*' => 'integer|exists:subtopic_templates,id',
             ]);
 

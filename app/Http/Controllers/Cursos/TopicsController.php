@@ -48,10 +48,10 @@ class TopicsController extends Controller
     /** Guardar un tema nuevo o agregar temas seleccionados desde la biblioteca. */
     public function store(Request $request): RedirectResponse
     {
-        if ($request->filled('topic_templates')) {
+        if ($request->input('selection_mode') === 'topic_templates') {
             $request->validate([
                 'course_id' => 'required|exists:courses,id',
-                'topic_templates' => 'required|array',
+                'topic_templates' => 'required|array|min:1',
                 'topic_templates.*' => 'integer|exists:topic_templates,id',
             ]);
 

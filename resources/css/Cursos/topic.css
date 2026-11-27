@@ -1079,3 +1079,259 @@ body::-webkit-scrollbar-corner { background: #f1f3f6 !important; }
     max-width: 100% !important;
     box-sizing: border-box !important;
 }
+
+
+/* ================================================================
+   UMI Round 2 — checkboxes, contenedores y scroll interno
+   ================================================================ */
+.topics-container .topics-layout { align-items: start !important; }
+.topics-container .topics-form,
+.topics-container .topics-list {
+    min-width: 0 !important;
+    min-height: 0 !important;
+}
+.topics-container .topics-form {
+    height: auto !important;
+    max-height: calc(100vh - 245px) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+}
+.topics-container .topics-list {
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100vh - 245px) !important;
+    max-height: calc(100vh - 245px) !important;
+    min-height: 430px !important;
+    overflow: hidden !important;
+    gap: 12px !important;
+}
+.topics-container .topics-list-header {
+    display: block !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding: 15px 17px !important;
+    border: 1px solid #dbe4ef !important;
+    border-radius: 12px !important;
+    background: #fff !important;
+    box-shadow: 0 2px 8px rgba(28, 52, 80, .045) !important;
+}
+.topics-container .topics-list-heading h3 {
+    margin: 0 !important;
+    color: #223F70 !important;
+    font-size: 1.08rem !important;
+    font-weight: 800 !important;
+}
+.topics-container .topics-list-heading p {
+    margin: 5px 0 0 !important;
+    color: #64748b !important;
+    font-size: .84rem !important;
+    line-height: 1.4 !important;
+}
+.topics-container .content-btn {
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding: 0 0 12px !important;
+    border-bottom: 1px solid #d5dfeb !important;
+}
+.topics-container .topics-list-content {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
+    padding: 2px 8px 8px 2px !important;
+    scrollbar-width: thin;
+    scrollbar-color: #aeb9c8 #f1f3f6;
+}
+.topics-container .topics-list-content::-webkit-scrollbar,
+.topics-container .list-container::-webkit-scrollbar,
+.topics-container .topics-form::-webkit-scrollbar { width: 9px; }
+.topics-container .topics-list-content::-webkit-scrollbar-track,
+.topics-container .list-container::-webkit-scrollbar-track,
+.topics-container .topics-form::-webkit-scrollbar-track { background: #edf1f6; border-radius: 12px; }
+.topics-container .topics-list-content::-webkit-scrollbar-thumb,
+.topics-container .list-container::-webkit-scrollbar-thumb,
+.topics-container .topics-form::-webkit-scrollbar-thumb { background: #aeb9c8; border: 2px solid #edf1f6; border-radius: 12px; }
+
+/* Bibliotecas: el listado es una zona independiente y recorrible. */
+.topics-container .topics-list > .list-container {
+    max-height: calc(100vh - 285px) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
+    padding: 2px 7px 6px 2px !important;
+}
+.topics-container .topics-form .form-mode-container {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+}
+
+/* Selector visual de temas/subtemas desde la biblioteca. */
+.umi-picker-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+.umi-picker-title-row label {
+    margin: 0 !important;
+    color: #243b59 !important;
+    font-weight: 750 !important;
+}
+.umi-selected-count {
+    flex: 0 0 auto;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #eaf0fa;
+    color: #234678;
+    font-size: .74rem;
+    font-weight: 750;
+}
+.umi-picker-search {
+    min-height: 42px !important;
+    margin-bottom: 9px !important;
+}
+.umi-template-picker {
+    display: grid;
+    gap: 7px;
+    max-height: 310px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 7px;
+    border: 1px solid #cbd7e6;
+    border-radius: 11px;
+    background: #f8fafc;
+    scrollbar-width: thin;
+    scrollbar-color: #aeb9c8 #eef2f7;
+}
+.umi-template-choice {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+    min-width: 0;
+    padding: 10px 11px !important;
+    border: 1px solid #e0e7f0 !important;
+    border-radius: 9px !important;
+    background: #fff !important;
+    cursor: pointer;
+    transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+.umi-template-choice:hover { border-color: #9db3d2 !important; background: #f7faff !important; }
+.umi-template-choice:has(input:checked) {
+    border-color: #829dc4 !important;
+    background: #edf3fc !important;
+    box-shadow: inset 3px 0 0 #223f70;
+}
+.umi-template-choice[hidden] { display: none !important; }
+.umi-template-choice input[type="checkbox"],
+.umi-choice-item input[type="checkbox"] {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+}
+.umi-choice-check {
+    position: relative;
+    flex: 0 0 19px;
+    width: 19px;
+    height: 19px;
+    margin-top: 1px;
+    border: 1.6px solid #a8b5c7;
+    border-radius: 5px;
+    background: #fff;
+}
+.umi-template-choice input:checked + .umi-choice-check,
+.umi-choice-item input:checked + .umi-choice-check {
+    border-color: #223f70;
+    background: #223f70;
+}
+.umi-template-choice input:checked + .umi-choice-check::after,
+.umi-choice-item input:checked + .umi-choice-check::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 1px;
+    width: 5px;
+    height: 10px;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.umi-template-choice input:focus-visible + .umi-choice-check,
+.umi-choice-item input:focus-visible + .umi-choice-check { outline: 3px solid #b9cbe5; outline-offset: 2px; }
+.umi-template-choice-content { display: grid; gap: 3px; min-width: 0; }
+.umi-template-choice-content strong { color: #203958; font-size: .9rem; line-height: 1.35; overflow-wrap: anywhere; }
+.umi-template-choice-content small { color: #64748b; font-size: .76rem; line-height: 1.35; overflow-wrap: anywhere; }
+.umi-picker-empty { margin: 0; padding: 12px; color: #64748b; font-size: .85rem; }
+
+/* Narración: checks visuales en vez de select múltiple/Ctrl. */
+.umi-narration-card { margin-top: 18px; }
+.umi-narration-grid { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 15px !important; }
+.umi-choice-fieldset { min-width: 0; margin: 0; padding: 12px; border: 1px solid #d7e1ee; border-radius: 11px; background: #fff; }
+.umi-choice-fieldset legend { float: none; width: auto; margin: 0 0 8px; padding: 0 4px; color: #223f70; font-size: 1rem; font-weight: 800; }
+.umi-choice-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.umi-choice-item {
+    position: relative;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 9px !important;
+    border: 1px solid #e1e8f1;
+    border-radius: 9px;
+    background: #f9fbfd;
+    cursor: pointer;
+    transition: border-color .16s ease, background .16s ease;
+}
+.umi-choice-item:hover { border-color: #a9bdd8; background: #f2f6fc; }
+.umi-choice-item:has(input:checked) { border-color: #91a9ca; background: #edf3fc; }
+.umi-choice-item .umi-choice-check { flex: 0 0 18px; width: 18px; height: 18px; }
+.umi-choice-icon { flex: 0 0 22px; width: 22px; text-align: center; font-size: 1.05rem; }
+.umi-choice-copy { display: grid; gap: 2px; min-width: 0; }
+.umi-choice-copy strong { color: #243b59; font-size: .84rem; line-height: 1.25; overflow-wrap: anywhere; }
+.umi-choice-copy small { color: #718096; font-size: .72rem; line-height: 1.25; }
+.umi-field-help { display: block; margin-top: 8px; color: #64748b; font-size: .78rem; line-height: 1.4; }
+.umi-narration-hint { margin-top: 12px; padding: 10px 12px; border: 1px solid #d5e0ef; border-radius: 9px; background: #f2f6fc; color: #385477; font-size: .82rem; line-height: 1.45; }
+
+@media (max-width: 1100px) {
+    .topics-container .topics-list { height: auto !important; max-height: none !important; min-height: 0 !important; overflow: visible !important; }
+    .topics-container .topics-list-content { max-height: 65vh !important; min-height: 260px !important; }
+    .topics-container .topics-list > .list-container { max-height: 65vh !important; }
+    .topics-container .topics-form { max-height: none !important; overflow: visible !important; }
+}
+@media (max-width: 620px) {
+    .umi-choice-list { grid-template-columns: minmax(0, 1fr); }
+    .umi-picker-title-row { align-items: flex-start; flex-direction: column; }
+    .topics-container .topics-list-content { max-height: 60vh !important; }
+}
+
+
+/* UMI hotfix: evita que el foco de una casilla invisible desplace toda la página.
+   Cada input queda anclado a su tarjeta seleccionable. */
+.topics-container .umi-template-choice {
+    position: relative !important;
+    isolation: isolate;
+}
+.topics-container .umi-template-choice > input[type="checkbox"] {
+    position: absolute !important;
+    top: 10px !important;
+    left: 10px !important;
+    width: 1px !important;
+    height: 1px !important;
+    min-width: 1px !important;
+    min-height: 1px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+.topics-container .umi-template-choice:focus-within {
+    outline: 2px solid #b9cbe5;
+    outline-offset: 2px;
+}

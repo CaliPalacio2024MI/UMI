@@ -4,6 +4,21 @@
     if (!is_array($umiSelectedInstructors)) $umiSelectedInstructors = ['none'];
     if (!is_array($umiSelectedVoices)) $umiSelectedVoices = ['none'];
     $umiPrefix = $prefix ?? 'narration';
+
+    $umiInstructorOptions = [
+        ['value' => 'none', 'label' => 'Sin instructor', 'icon' => '🚫', 'detail' => 'No mostrar personaje'],
+        ['value' => 'toby', 'label' => 'Toby', 'icon' => '🐢', 'detail' => 'Personaje Toby'],
+        ['value' => 'meli', 'label' => 'Meli', 'icon' => '🐢', 'detail' => 'Personaje Meli'],
+        ['value' => 'instructor_male', 'label' => 'Instructor masculino', 'icon' => '👨‍💼', 'detail' => 'Personaje masculino'],
+        ['value' => 'instructor_female', 'label' => 'Instructor femenino', 'icon' => '👩‍💼', 'detail' => 'Personaje femenino'],
+    ];
+    $umiVoiceOptions = [
+        ['value' => 'none', 'label' => 'Sin voz', 'icon' => '🔇', 'detail' => 'Reproducción silenciosa'],
+        ['value' => 'toby', 'label' => 'Voz de Toby', 'icon' => '🐢', 'detail' => 'Narración de Toby'],
+        ['value' => 'meli', 'label' => 'Voz de Meli', 'icon' => '🐢', 'detail' => 'Narración de Meli'],
+        ['value' => 'male', 'label' => 'Voz masculina', 'icon' => '👨', 'detail' => 'Narrador masculino'],
+        ['value' => 'female', 'label' => 'Voz femenina', 'icon' => '👩', 'detail' => 'Narradora femenina'],
+    ];
 @endphp
 
 <section class="umi-narration-card" aria-label="Configuración de narración">
@@ -11,37 +26,63 @@
         <span class="umi-narration-icon" aria-hidden="true">🎙️</span>
         <div>
             <h4>Configuración de narración</h4>
-            <p>Instructor y voz se eligen por separado. Puedes seleccionar hasta dos de cada lista.</p>
+            <p>Selecciona todos los personajes y voces que necesites. Las listas son independientes.</p>
         </div>
     </div>
 
     <div class="umi-narration-grid">
-        <div class="umi-field">
-            <label for="{{ $umiPrefix }}-instructors">Instructor(es)</label>
-            <select id="{{ $umiPrefix }}-instructors" name="instructors[]" class="form-control umi-multi-select" multiple size="5" data-narration-instructors aria-describedby="{{ $umiPrefix }}-instructors-help">
-                <option value="none" @selected(in_array('none', $umiSelectedInstructors, true))>🚫 Sin instructor</option>
-                <option value="toby" @selected(in_array('toby', $umiSelectedInstructors, true))>🐢 Toby</option>
-                <option value="meli" @selected(in_array('meli', $umiSelectedInstructors, true))>🐢 Meli</option>
-                <option value="instructor_male" @selected(in_array('instructor_male', $umiSelectedInstructors, true))>👨‍💼 Instructor masculino</option>
-                <option value="instructor_female" @selected(in_array('instructor_female', $umiSelectedInstructors, true))>👩‍💼 Instructor femenino</option>
-            </select>
-            <small id="{{ $umiPrefix }}-instructors-help">Para elegir dos, mantén presionada la tecla Ctrl mientras seleccionas.</small>
-        </div>
+        <fieldset id="{{ $umiPrefix }}-instructors" class="umi-field umi-choice-fieldset" data-narration-group="instructors">
+            <legend>Instructores</legend>
+            <input type="hidden" name="instructors[]" value="">
+            <div class="umi-choice-list">
+                @foreach($umiInstructorOptions as $option)
+                    <label class="umi-choice-item">
+                        <input
+                            type="checkbox"
+                            name="instructors[]"
+                            value="{{ $option['value'] }}"
+                            data-narration-instructors
+                            @checked(in_array($option['value'], $umiSelectedInstructors, true))
+                        >
+                        <span class="umi-choice-check" aria-hidden="true"></span>
+                        <span class="umi-choice-icon" aria-hidden="true">{{ $option['icon'] }}</span>
+                        <span class="umi-choice-copy">
+                            <strong>{{ $option['label'] }}</strong>
+                            <small>{{ $option['detail'] }}</small>
+                        </span>
+                    </label>
+                @endforeach
+            </div>
+            <small class="umi-field-help">Puedes marcar tantos personajes como vayas a utilizar. “Sin instructor” se selecciona por separado.</small>
+        </fieldset>
 
-        <div class="umi-field">
-            <label for="{{ $umiPrefix }}-voices">Voz(es)</label>
-            <select id="{{ $umiPrefix }}-voices" name="voices[]" class="form-control umi-multi-select" multiple size="5" data-narration-voices aria-describedby="{{ $umiPrefix }}-voices-help">
-                <option value="none" @selected(in_array('none', $umiSelectedVoices, true))>🔇 Sin voz</option>
-                <option value="toby" @selected(in_array('toby', $umiSelectedVoices, true))>🐢 Voz de Toby</option>
-                <option value="meli" @selected(in_array('meli', $umiSelectedVoices, true))>🐢 Voz de Meli</option>
-                <option value="male" @selected(in_array('male', $umiSelectedVoices, true))>👨 Voz masculina (Brian)</option>
-                <option value="female" @selected(in_array('female', $umiSelectedVoices, true))>👩 Voz femenina (Veronica)</option>
-            </select>
-            <small id="{{ $umiPrefix }}-voices-help">Puedes elegir hasta dos voces. No se vinculan automáticamente con el género del personaje.</small>
-        </div>
+        <fieldset id="{{ $umiPrefix }}-voices" class="umi-field umi-choice-fieldset" data-narration-group="voices">
+            <legend>Voces</legend>
+            <input type="hidden" name="voices[]" value="">
+            <div class="umi-choice-list">
+                @foreach($umiVoiceOptions as $option)
+                    <label class="umi-choice-item">
+                        <input
+                            type="checkbox"
+                            name="voices[]"
+                            value="{{ $option['value'] }}"
+                            data-narration-voices
+                            @checked(in_array($option['value'], $umiSelectedVoices, true))
+                        >
+                        <span class="umi-choice-check" aria-hidden="true"></span>
+                        <span class="umi-choice-icon" aria-hidden="true">{{ $option['icon'] }}</span>
+                        <span class="umi-choice-copy">
+                            <strong>{{ $option['label'] }}</strong>
+                            <small>{{ $option['detail'] }}</small>
+                        </span>
+                    </label>
+                @endforeach
+            </div>
+            <small class="umi-field-help">Puedes marcar varias voces. No se asignan por género del personaje.</small>
+        </fieldset>
     </div>
 
     <div class="umi-narration-hint" data-narration-feedback role="status" aria-live="polite">
-        Si eliges uno o dos instructores, selecciona el mismo número de voces. “Sin voz” requiere “Sin instructor”.
+        Puedes combinar varios personajes y voces. “Sin voz” requiere “Sin instructor”.
     </div>
 </section>

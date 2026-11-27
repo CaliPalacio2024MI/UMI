@@ -2058,8 +2058,11 @@ function getNarrationSettings(panel = null, isSlideAdvance = false) {
     const index = rotationCount > 1
         ? Number(window.currentNarratorIndex || 0) % rotationCount
         : 0;
-    let instructor = instructors[index] || instructors[0] || 'none';
-    let voice = voices[index] || voices[0] || 'none';
+    // Cada lista recorre su propio ciclo; pueden tener cantidades diferentes.
+    const instructorIndex = index % instructors.length;
+    const voiceIndex = index % voices.length;
+    let instructor = instructors[instructorIndex] || 'none';
+    let voice = voices[voiceIndex] || 'none';
 
     const allowedInstructors = ['toby', 'meli', 'instructor_male', 'instructor_female', 'none'];
     const allowedVoices = ['toby', 'meli', 'male', 'female', 'none'];
@@ -2073,7 +2076,7 @@ function getNarrationSettings(panel = null, isSlideAdvance = false) {
         panel: activePanel,
         instructor,
         voice,
-        instructorIndex: index,
+        instructorIndex,
         instructors,
         voices
     };
@@ -2094,11 +2097,13 @@ const INSTRUCTOR_VIDEO_ASSETS = {
     },
     instructor_male: {
         waiting: @json(asset('videos/instructors/instructor_masculino_espera.webm')),
-        speaking: @json(asset('videos/instructors/instructor_masculino_explicacion.webm'))
+        speaking: @json(asset('videos/instructors/instructor_masculino_explicacion.webm')),
+        poster: @json(asset('images/instructors/instructor_masculino.png'))
     },
     instructor_female: {
         waiting: @json(asset('videos/instructors/instructor_femenino_espera.webm')),
-        speaking: @json(asset('videos/instructors/instructor_femenino_explicacion.webm'))
+        speaking: @json(asset('videos/instructors/instructor_femenino_explicacion.webm')),
+        poster: @json(asset('images/instructors/instructor_femenino.png'))
     }
 };
 
@@ -2113,16 +2118,27 @@ function renderInstructorCharacter(state = 'speaking') {
 
     const sourceUrl = INSTRUCTOR_VIDEO_ASSETS[instructor][state] || INSTRUCTOR_VIDEO_ASSETS[instructor].speaking;
     const isHumanInstructor = instructor === 'instructor_male' || instructor === 'instructor_female';
-    const width = isHumanInstructor ? 205 : 160;
+    // Los personajes humanos usan un tamaño intermedio, visible sin dominar el contenido.
+    // El ancho queda automático para conservar las proporciones originales.
+    const humanDisplayHeight = 220;
+    const humanDisplayMaxWidth = 160;
+    const turtleDisplayWidth = 160;
     let character = document.getElementById('turtle-mascot');
 
     if (!character) {
         character = document.createElement('div');
         character.id = 'turtle-mascot';
         character.className = 'turtle-container';
+        // Posición inicial dentro del área visible de UMI; el usuario podrá moverlo después.
+        character.style.setProperty('position', 'fixed', 'important');
+        character.style.setProperty('right', '24px', 'important');
+        character.style.setProperty('bottom', '24px', 'important');
+        character.style.setProperty('left', 'auto', 'important');
+        character.style.setProperty('top', 'auto', 'important');
+        const posterUrl = INSTRUCTOR_VIDEO_ASSETS[instructor].poster || '';
         character.innerHTML = `
             <div class="turtle-wrapper">
-                <video autoplay loop muted playsinline class="turtle-video" style="width: ${width}px; max-height: 42vh; object-fit: contain;">
+                <video autoplay loop muted playsinline class="turtle-video" poster="${posterUrl}" aria-label="Instructor animado UMI" style="${isHumanInstructor ? `height: ${humanDisplayHeight}px; width: auto; max-width: ${humanDisplayMaxWidth}px; max-height: ${humanDisplayHeight}px;` : `width: ${turtleDisplayWidth}px; max-height: 42vh;` } object-fit: contain; background: transparent;">
                     <source src="${sourceUrl}" type="video/webm">
                 </video>
             </div>
@@ -2135,7 +2151,22 @@ function renderInstructorCharacter(state = 'speaking') {
             source.src = sourceUrl;
             video.load();
         }
-        if (video) video.style.width = `${width}px`;
+        if (video) {
+            if (isHumanInstructor) {
+                video.style.width = 'auto';
+                video.style.height = `${humanDisplayHeight}px`;
+                video.style.maxWidth = `${humanDisplayMaxWidth}px`;
+                video.style.maxHeight = `${humanDisplayHeight}px`;
+            } else {
+                video.style.width = `${turtleDisplayWidth}px`;
+                video.style.height = 'auto';
+                video.style.maxWidth = 'none';
+                video.style.maxHeight = '42vh';
+            }
+            video.style.objectFit = 'contain';
+            const posterUrl = INSTRUCTOR_VIDEO_ASSETS[instructor].poster || '';
+            if (posterUrl) video.poster = posterUrl;
+        }
     }
 
     character.dataset.instructor = instructor;
@@ -2143,12 +2174,38 @@ function renderInstructorCharacter(state = 'speaking') {
     character.classList.toggle('speaking', state === 'speaking');
 
     const video = character.querySelector('.turtle-video');
+
+    // Alinea el personaje completo dentro de la esquina inferior derecha al aparecer.
+    // Después de que el usuario lo arrastra, su posición se conserva durante la sesión.
+    if (character.dataset.umiPositionInitialized !== '1') {
+        character.dataset.umiPositionInitialized = '1';
+        const placeInstructorInsideViewport = () => {
+            if (!character.isConnected || character.dataset.umiUserMoved === '1') return;
+            const rect = character.getBoundingClientRect();
+            const elementWidth = rect.width || width;
+            const elementHeight = rect.height || (isHumanInstructor ? humanDisplayHeight : Math.min(window.innerHeight * 0.42, 160));
+            const margin = 20;
+            const maxLeft = Math.max(margin, window.innerWidth - elementWidth - margin);
+            const maxTop = Math.max(margin, window.innerHeight - elementHeight - margin);
+            character.style.setProperty('left', `${maxLeft}px`, 'important');
+            character.style.setProperty('top', `${maxTop}px`, 'important');
+            character.style.setProperty('right', 'auto', 'important');
+            character.style.setProperty('bottom', 'auto', 'important');
+        };
+        requestAnimationFrame(placeInstructorInsideViewport);
+        if (video && video.readyState < 1) {
+            video.addEventListener('loadedmetadata', placeInstructorInsideViewport, { once: true });
+        }
+    }
+
     if (video) {
         video.loop = true;
         video.muted = true;
         video.playsInline = true;
-        // Un poco más pausado sin alterar el archivo original de animación.
-        video.playbackRate = isHumanInstructor ? 0.88 : 0.93;
+        // El reposo usa un clip casi estático con un balanceo CSS discreto;
+        // el clip de explicación contiene gestos y cambios de boca.
+        video.playbackRate = isHumanInstructor ? (state === 'speaking' ? 0.92 : 1.0) : 0.93;
+        video.style.animation = (isHumanInstructor && state === 'waiting') ? 'umi-instructor-idle 3.2s ease-in-out infinite' : 'none';
         video.play().catch(error => console.warn('No se pudo iniciar la animación del instructor:', error));
     }
 }
@@ -2181,11 +2238,89 @@ function showTurtleWithVoice(voiceIndex) {
 }
 
 function hideTurtle() {
+    stopInstructorAudioReactiveMotion();
     const character = document.getElementById('turtle-mascot');
     if (character) {
         character.classList.remove('active', 'speaking');
         const video = character.querySelector('.turtle-video');
         if (video) video.pause();
+    }
+}
+
+function stopInstructorAudioReactiveMotion() {
+    if (typeof window.currentLipSyncCleanup === 'function') {
+        try { window.currentLipSyncCleanup(); } catch (_) {}
+    }
+    window.currentLipSyncCleanup = null;
+}
+
+function startInstructorAudioReactiveMotion(audio) {
+    const character = document.getElementById('turtle-mascot');
+    const video = character?.querySelector('.turtle-video');
+    const instructor = character?.dataset.instructor || 'none';
+    const isHuman = instructor === 'instructor_male' || instructor === 'instructor_female';
+    if (!audio || !video || !isHuman) return;
+
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return; // El WebM sigue animándose normalmente si el navegador no ofrece Web Audio.
+
+    stopInstructorAudioReactiveMotion();
+    let context, source, analyser, rafId = null;
+    try {
+        context = new AudioContextClass();
+        source = context.createMediaElementSource(audio);
+        analyser = context.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.72;
+        source.connect(analyser);
+        analyser.connect(context.destination);
+        const samples = new Uint8Array(analyser.fftSize);
+        let lastActive = false;
+
+        const cleanup = () => {
+            if (rafId !== null) cancelAnimationFrame(rafId);
+            try { source.disconnect(); } catch (_) {}
+            try { analyser.disconnect(); } catch (_) {}
+            if (context && context.state !== 'closed') context.close().catch(() => {});
+        };
+        window.currentLipSyncCleanup = cleanup;
+
+        const tick = () => {
+            if (window.currentAudio !== audio || audio.paused || audio.ended) {
+                cleanup();
+                if (window.currentLipSyncCleanup === cleanup) window.currentLipSyncCleanup = null;
+                return;
+            }
+
+            analyser.getByteTimeDomainData(samples);
+            let energy = 0;
+            for (let i = 0; i < samples.length; i++) {
+                const value = (samples[i] - 128) / 128;
+                energy += value * value;
+            }
+            const rms = Math.sqrt(energy / samples.length);
+            const speechActive = rms > 0.014;
+
+            // El clip contiene distintos estados de boca y gestos; el nivel real
+            // del audio activa/pausa el ciclo y modula su velocidad de forma aproximada.
+            if (speechActive) {
+                if (video.paused) video.play().catch(() => {});
+                video.playbackRate = Math.max(0.72, Math.min(1.38, 0.72 + rms * 10.5));
+            } else if (lastActive || !video.paused) {
+                video.pause();
+                video.currentTime = 0; // vuelve a una pose neutral con la boca cerrada
+            }
+            lastActive = speechActive;
+            rafId = requestAnimationFrame(tick);
+        };
+
+        context.resume().then(() => { rafId = requestAnimationFrame(tick); }).catch(() => {
+            cleanup();
+            if (window.currentLipSyncCleanup === cleanup) window.currentLipSyncCleanup = null;
+        });
+    } catch (error) {
+        console.warn('No se pudo activar el movimiento reactivo de boca; se usará el WebM normal:', error);
+        try { if (context && context.state !== 'closed') context.close(); } catch (_) {}
     }
 }
 
@@ -2197,6 +2332,7 @@ async function speakWithElevenLabs(text, onStart, onEnd) {
     }
 
     window.speechSynthesis.cancel();
+    stopInstructorAudioReactiveMotion();
     if (window.currentAudio) {
         window.currentAudio.pause();
         window.currentAudio = null;
@@ -2241,12 +2377,17 @@ async function speakWithElevenLabs(text, onStart, onEnd) {
             const audio = new Audio(data.url);
             window.currentAudio = audio;
 
-            audio.onplay = () => { if (onStart) onStart(); };
+            audio.onplay = () => {
+                if (onStart) onStart();
+                startInstructorAudioReactiveMotion(audio);
+            };
             audio.onended = () => {
+                stopInstructorAudioReactiveMotion();
                 window.currentAudio = null;
                 if (onEnd) onEnd();
             };
             audio.onerror = () => {
+                stopInstructorAudioReactiveMotion();
                 window.currentAudio = null;
                 console.warn('No se pudo reproducir el audio generado; se utilizará la voz de respaldo del navegador.');
                 fallbackBrowserSpeech(cleanText, onStart, onEnd);
@@ -4607,273 +4748,176 @@ document.addEventListener('click', (e) => {
     }
 </style>
 <style>
-    /* 1. Elimina por completo el brinco vertical anterior */
-    @keyframes turtleTalkBounce {
-        0%, 100% { transform: none !important; }
-    }
-
+    /* El personaje queda fijo en la pantalla de UMI, sin saltos ni flotación externa. */
     #turtle-mascot {
-        position: fixed;
-        bottom: 30px;
-        right: 30px;
-        cursor: grab !important;
+        position: fixed !important;
+        right: 24px !important;
+        bottom: 24px !important;
+        left: auto !important;
+        top: auto !important;
         z-index: 999999 !important;
+        display: block;
+        width: max-content !important;
+        max-width: calc(100vw - 24px) !important;
+        max-height: calc(100vh - 24px) !important;
+        overflow: visible !important;
+        pointer-events: auto !important;
         touch-action: none !important;
         user-select: none !important;
-        pointer-events: auto !important;
+        -webkit-user-select: none !important;
+        cursor: grab !important;
         animation: none !important;
         transform: none !important;
-        overflow: visible !important;
-        transition: filter 0.3s ease;
     }
 
-    #turtle-mascot:active {
+    #turtle-mascot.is-dragging {
         cursor: grabbing !important;
+        transition: none !important;
     }
 
-    /* Pivote anclado en los pies (50% 92%) para que gire en su propio eje sin saltar */
     #turtle-mascot .turtle-wrapper {
-        position: relative;
-        transform-origin: 50% 92% !important;
-        pointer-events: none !important;
-        overflow: visible !important;
-        will-change: transform;
-        transition: transform 0.35s ease;
-    }
-
-    #turtle-mascot video {
-        pointer-events: none !important;
-        display: block;
-    }
-
-    /* --- 4 ANIMACIONES DISTINTAS SOBRE SU PROPIO EJE (SIN BRINCAR) --- */
-
-    /* Gesto 1: Señalando / explicando hacia la diapositiva */
-    @keyframes turtlePointSlide {
-        0%, 100% { transform: rotate(0deg) skewX(0deg); }
-        25%      { transform: rotate(-6deg) skewX(-2deg); }
-        60%      { transform: rotate(-4deg) skewX(-1deg); }
-        80%      { transform: rotate(1.5deg) skewX(0.5deg); }
-    }
-
-    /* Gesto 2: Asintiendo / afirmando con la cabeza y torso */
-    @keyframes turtleNodConfirm {
-        0%, 100% { transform: scaleY(1) scaleX(1) rotate(0deg); }
-        30%      { transform: scaleY(0.95) scaleX(1.03) rotate(-1.5deg); }
-        65%      { transform: scaleY(1.02) scaleX(0.99) rotate(1.5deg); }
-    }
-
-    /* Gesto 3: Balanceo amable de anfitriona */
-    @keyframes turtleHostSway {
-        0%, 100% { transform: rotate(0deg); }
-        25%      { transform: rotate(4.5deg); }
-        75%      { transform: rotate(-4.5deg); }
-    }
-
-    /* Gesto 4: Énfasis en punto importante (se acerca sutilmente con brillo) */
-    @keyframes turtleKeyEmphasis {
-        0%, 100% { transform: scale(1) rotate(0deg); }
-        40%      { transform: scale(1.06) rotate(-2.5deg); }
-        75%      { transform: scale(1.04) rotate(2deg); }
-    }
-
-    /* Reacción al arrastrarla con el mouse */
-    #turtle-mascot.is-dragging .turtle-wrapper {
+        position: relative !important;
+        transform: none !important;
         animation: none !important;
-        transform: rotate(-7deg) scale(1.04) !important;
+        transition: none !important;
+        will-change: auto !important;
+        overflow: visible !important;
+        pointer-events: auto !important;
     }
 
-    /* Reacción de saludo al pasar el mouse cuando está quieta */
-    #turtle-mascot:not(.speaking):hover .turtle-wrapper {
-        animation: turtleHostSway 1.6s ease-in-out infinite !important;
+    #turtle-mascot .turtle-video {
+        display: block !important;
+        max-width: calc(100vw - 24px) !important;
+        max-height: calc(100vh - 24px) !important;
+        object-fit: contain !important;
+        background: transparent !important;
+        pointer-events: auto !important;
+        cursor: grab !important;
+        animation: none !important;
     }
 
-    /* Aplicación de cada gesto mientras habla */
-    #turtle-mascot.speaking .turtle-wrapper.gesture-point {
-        animation: turtlePointSlide 3.2s ease-in-out infinite !important;
-    }
-    #turtle-mascot.speaking .turtle-wrapper.gesture-nod {
-        animation: turtleNodConfirm 2.2s ease-in-out infinite !important;
-    }
-    #turtle-mascot.speaking .turtle-wrapper.gesture-sway {
-        animation: turtleHostSway 3s ease-in-out infinite !important;
-    }
-    #turtle-mascot.speaking .turtle-wrapper.gesture-emphasis {
-        animation: turtleKeyEmphasis 2.8s ease-in-out infinite !important;
-        filter: drop-shadow(0 6px 14px rgba(197, 155, 39, 0.45));
-    }
+    #turtle-mascot.is-dragging .turtle-video { cursor: grabbing !important; }
 
-    /* Globito expresivo sobre su cabeza (completo y sin recortes) */
+    /* No se muestran globos, reacciones ni emojis sobre el personaje. */
+    #turtle-mascot .turtle-mood-bubble,
     .turtle-mood-bubble {
-        position: absolute;
-        top: 4px;
-        right: 4px;
-        z-index: 10;
-        background: #ffffff;
-        border: 2px solid #c59b27;
-        border-radius: 16px;
-        padding: 4px 10px;
-        font-size: 16px;
-        line-height: 1.2;
-        box-shadow: 0 4px 10px rgba(13, 34, 64, 0.18);
-        opacity: 0;
-        transform: scale(0.7);
-        transition: opacity 0.3s ease, transform 0.3s ease;
-        pointer-events: none !important;
-    }
-    .turtle-mood-bubble.visible {
-        opacity: 1;
-        transform: scale(1);
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
     }
 </style>
 
 <script>
-    // Quita el estilo viejo del brinco si sigue en el DOM
-    document.getElementById('turtle-anim-styles')?.remove();
+(function initUmiInstructorDrag() {
+    if (window.__umiInstructorDragReady) return;
+    window.__umiInstructorDragReady = true;
 
-    const TURTLE_GESTURES = ['gesture-point', 'gesture-nod', 'gesture-sway', 'gesture-emphasis'];
-    const TURTLE_ICONS = ['📖', '💡', '✨', '👍'];
-    let gestureStep = 0;
-    let gestureTimer = null;
+    let draggedElement = null;
+    let pointerId = null;
+    let offsetX = 0;
+    let offsetY = 0;
 
-    function ensureTurtleExtras(turtleEl) {
-        if (!turtleEl) return;
-        const wrapper = turtleEl.querySelector('.turtle-wrapper');
-        if (wrapper && !wrapper.querySelector('.turtle-mood-bubble')) {
-            const bubble = document.createElement('span');
-            bubble.className = 'turtle-mood-bubble';
-            bubble.textContent = '👋';
-            wrapper.appendChild(bubble);
-        }
-    }
-
-    function showMoodIcon(turtleEl, icon, duration = 2200) {
-        const bubble = turtleEl?.querySelector('.turtle-mood-bubble');
-        if (!bubble) return;
-        bubble.textContent = icon;
-        bubble.classList.add('visible');
-        clearTimeout(bubble._t);
-        bubble._t = setTimeout(() => bubble.classList.remove('visible'), duration);
-    }
-
-    function applyNextGesture(turtleEl) {
-        const wrapper = turtleEl?.querySelector('.turtle-wrapper');
-        if (!wrapper) return;
-        wrapper.classList.remove(...TURTLE_GESTURES);
-        const nextGesture = TURTLE_GESTURES[gestureStep % TURTLE_GESTURES.length];
-        const nextIcon = TURTLE_ICONS[gestureStep % TURTLE_ICONS.length];
-        wrapper.classList.add(nextGesture);
-        showMoodIcon(turtleEl, nextIcon, 2000);
-        gestureStep++;
-    }
-
-    function startExpressiveGestures(turtleEl) {
-        if (!turtleEl) return;
-        ensureTurtleExtras(turtleEl);
-        turtleEl.classList.add('active', 'speaking');
-
-        const vid = turtleEl.querySelector('.turtle-video');
-        if (vid) {
-            vid.playbackRate = 1.0; // Velocidad original del video
-            vid.play().catch(() => {});
-        }
-
-        applyNextGesture(turtleEl);
-        clearInterval(gestureTimer);
-        gestureTimer = setInterval(() => {
-            if (turtleEl.classList.contains('speaking')) {
-                applyNextGesture(turtleEl);
-            } else {
-                clearInterval(gestureTimer);
-            }
-        }, 3600);
-    }
-
-    const _origShowTurtle = window.showTurtle;
-    window.showTurtle = function() {
-        _origShowTurtle();
-        const character = document.getElementById('turtle-mascot');
-        if (character) startExpressiveGestures(character);
-    };
-
-    const _origShowTurtleVoice = window.showTurtleWithVoice;
-    window.showTurtleWithVoice = function(voiceIndex) {
-        _origShowTurtleVoice(voiceIndex);
-        const character = document.getElementById('turtle-mascot');
-        if (character) startExpressiveGestures(character);
-    };
-
-    const _origHideTurtle = window.hideTurtle;
-    window.hideTurtle = function() {
-        clearInterval(gestureTimer);
-        const character = document.getElementById('turtle-mascot');
-        character?.querySelector('.turtle-wrapper')?.classList.remove(...TURTLE_GESTURES);
-        _origHideTurtle();
-    };
-
-    // Arrastre delimitado dentro de la ventana + reacción al moverla
-    document.addEventListener('DOMContentLoaded', () => {
-        let activeDrag = null;
-        let startX = 0, startY = 0;
-
-        document.addEventListener('pointerdown', (e) => {
-            const turtle = e.target.closest('#turtle-mascot');
-            if (!turtle) return;
-
-            ensureTurtleExtras(turtle);
-            activeDrag = turtle;
-            turtle.classList.add('is-dragging');
-            showMoodIcon(turtle, '🐢', 1200);
-
-            const rect = turtle.getBoundingClientRect();
-            startX = e.clientX - rect.left;
-            startY = e.clientY - rect.top;
-
-            turtle.style.setProperty('cursor', 'grabbing', 'important');
-            turtle.setPointerCapture(e.pointerId);
-            e.preventDefault();
-        });
-
-        document.addEventListener('pointermove', (e) => {
-            if (!activeDrag) return;
-
-            let x = e.clientX - startX;
-            let y = e.clientY - startY;
-
-            const maxX = window.innerWidth - activeDrag.offsetWidth;
-            const maxY = window.innerHeight - activeDrag.offsetHeight;
-
-            x = Math.max(0, Math.min(x, maxX));
-            y = Math.max(0, Math.min(y, maxY));
-
-            activeDrag.style.setProperty('left', `${x}px`, 'important');
-            activeDrag.style.setProperty('top', `${y}px`, 'important');
-            activeDrag.style.setProperty('bottom', 'auto', 'important');
-            activeDrag.style.setProperty('right', 'auto', 'important');
-        });
-
-        document.addEventListener('pointerup', (e) => {
-            if (!activeDrag) return;
-            activeDrag.classList.remove('is-dragging');
-            activeDrag.style.setProperty('cursor', 'grab', 'important');
-            try { activeDrag.releasePointerCapture(e.pointerId); } catch (err) {}
-            activeDrag = null;
-        });
+    const viewportSize = () => ({
+        width: document.documentElement.clientWidth || window.innerWidth,
+        height: document.documentElement.clientHeight || window.innerHeight
     });
+
+    function clampInstructorToViewport(element) {
+        if (!element || !element.isConnected) return;
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const viewport = viewportSize();
+        const margin = 8;
+        const maxLeft = Math.max(margin, viewport.width - rect.width - margin);
+        const maxTop = Math.max(margin, viewport.height - rect.height - margin);
+        const left = Math.min(Math.max(rect.left, margin), maxLeft);
+        const top = Math.min(Math.max(rect.top, margin), maxTop);
+        element.style.setProperty('left', `${left}px`, 'important');
+        element.style.setProperty('top', `${top}px`, 'important');
+        element.style.setProperty('right', 'auto', 'important');
+        element.style.setProperty('bottom', 'auto', 'important');
+    }
+
+    document.addEventListener('pointerdown', function (event) {
+        const element = event.target.closest && event.target.closest('#turtle-mascot');
+        if (!element || !element.classList.contains('active')) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        draggedElement = element;
+        pointerId = event.pointerId;
+        offsetX = event.clientX - rect.left;
+        offsetY = event.clientY - rect.top;
+
+        // Cambia de anclaje right/bottom a coordenadas left/top sin que el personaje salte.
+        element.style.setProperty('left', `${rect.left}px`, 'important');
+        element.style.setProperty('top', `${rect.top}px`, 'important');
+        element.style.setProperty('right', 'auto', 'important');
+        element.style.setProperty('bottom', 'auto', 'important');
+        element.dataset.umiUserMoved = '1';
+        element.classList.add('is-dragging');
+        try { element.setPointerCapture(event.pointerId); } catch (_) {}
+        event.preventDefault();
+    }, { passive: false });
+
+    document.addEventListener('pointermove', function (event) {
+        if (!draggedElement || event.pointerId !== pointerId) return;
+        const viewport = viewportSize();
+        const width = draggedElement.getBoundingClientRect().width;
+        const height = draggedElement.getBoundingClientRect().height;
+        const margin = 8;
+        const maxLeft = Math.max(margin, viewport.width - width - margin);
+        const maxTop = Math.max(margin, viewport.height - height - margin);
+        const left = Math.min(Math.max(event.clientX - offsetX, margin), maxLeft);
+        const top = Math.min(Math.max(event.clientY - offsetY, margin), maxTop);
+        draggedElement.style.setProperty('left', `${left}px`, 'important');
+        draggedElement.style.setProperty('top', `${top}px`, 'important');
+        event.preventDefault();
+    }, { passive: false });
+
+    function finishDrag(event) {
+        if (!draggedElement) return;
+        if (event && pointerId !== null && event.pointerId !== pointerId) return;
+        const element = draggedElement;
+        element.classList.remove('is-dragging');
+        try { if (pointerId !== null) element.releasePointerCapture(pointerId); } catch (_) {}
+        draggedElement = null;
+        pointerId = null;
+    }
+
+    document.addEventListener('pointerup', finishDrag);
+    document.addEventListener('pointercancel', finishDrag);
+
+    window.addEventListener('resize', function () {
+        const element = document.getElementById('turtle-mascot');
+        if (element && element.dataset.umiUserMoved === '1') {
+            clampInstructorToViewport(element);
+        }
+    });
+})();
 </script>
 
+
+
+
+{{-- UMI HOTFIX: tamaño real del instructor humano (evita overrides globales) --}}
 <style>
-@keyframes umi-instructor-float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-4px); }
-}
-#turtle-mascot.active .turtle-wrapper {
-    animation: umi-instructor-float 3.4s ease-in-out infinite;
-    transform-origin: center bottom;
-}
-@media (prefers-reduced-motion: reduce) {
-    #turtle-mascot.active .turtle-wrapper { animation: none !important; }
-}
+    /* El estilo anterior limitaba el tamaño con reglas de viewport y !important.
+       Estas reglas fijan un tamaño intermedio para los humanos y evitan que reglas globales lo sobrescriban. */
+    #turtle-mascot[data-instructor="instructor_male"] .turtle-video,
+    #turtle-mascot[data-instructor="instructor_female"] .turtle-video {
+        display: block !important;
+        width: auto !important;
+        height: 220px !important;
+        max-width: 160px !important;
+        max-height: 220px !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        object-fit: contain !important;
+        background: transparent !important;
+    }
 </style>
 
 @endsection

@@ -77,7 +77,7 @@
                             @php
                                 $narration = \App\Support\NarrationSelection::fromModel($template);
                                 $instructorNames = ['toby' => 'Toby', 'meli' => 'Meli', 'instructor_male' => 'Instructor masculino', 'instructor_female' => 'Instructor femenino', 'none' => 'Sin instructor'];
-                                $voiceNames = ['toby' => 'Voz de Toby', 'meli' => 'Voz de Meli', 'male' => 'Voz masculina (Brian)', 'female' => 'Voz femenina (Veronica)', 'none' => 'Sin voz'];
+                                $voiceNames = ['toby' => 'Voz de Toby', 'meli' => 'Voz de Meli', 'male' => 'Voz masculina', 'female' => 'Voz femenina', 'none' => 'Sin voz'];
                             @endphp
                             <div class="umi-selection-summary">
                                 @foreach($narration['instructors'] as $selectedInstructor)

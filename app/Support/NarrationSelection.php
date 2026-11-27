@@ -6,9 +6,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Normaliza y valida dos listas independientes: personajes y voces.
- * La posición 1 de personajes corresponde a la posición 1 de voces,
- * y la posición 2 a la posición 2. No se asocian por género ni por identidad.
+ * Normaliza y valida listas independientes, sin límite de selecciones.
+ * Personajes y voces se alternan de forma independiente durante la lectura.
  */
 class NarrationSelection
 {
@@ -34,48 +33,38 @@ class NarrationSelection
         $validated = validator(
             ['instructors' => $rawInstructors, 'voices' => $rawVoices],
             [
-                'instructors' => 'required|array|min:1|max:2',
+                'instructors' => 'required|array|min:1',
                 'instructors.*' => 'required|string|distinct|in:' . implode(',', self::INSTRUCTORS),
-                'voices' => 'required|array|min:1|max:2',
+                'voices' => 'required|array|min:1',
                 'voices.*' => 'required|string|distinct|in:' . implode(',', self::VOICES),
             ],
             [
                 'instructors.required' => 'Selecciona un instructor o “Sin instructor”.',
                 'instructors.min' => 'Selecciona al menos una opción de instructor.',
-                'instructors.max' => 'Puedes seleccionar como máximo dos instructores.',
                 'voices.required' => 'Selecciona una voz o “Sin voz”.',
                 'voices.min' => 'Selecciona al menos una opción de voz.',
-                'voices.max' => 'Puedes seleccionar como máximo dos voces.',
             ]
         )->validate();
 
         $instructors = array_values($validated['instructors']);
         $voices = array_values($validated['voices']);
 
+        // Si una opción especial llega mezclada con opciones reales, prevalecen
+        // las opciones reales. La interfaz normalmente mantiene estos checks excluyentes.
         if (in_array('none', $instructors, true) && count($instructors) > 1) {
-            throw ValidationException::withMessages([
-                'instructors' => '“Sin instructor” es una opción exclusiva; no se combina con personajes.',
-            ]);
+            $instructors = array_values(array_filter($instructors, fn ($value) => $value !== 'none'));
         }
-
         if (in_array('none', $voices, true) && count($voices) > 1) {
-            throw ValidationException::withMessages([
-                'voices' => '“Sin voz” es una opción exclusiva; no se combina con otras voces.',
-            ]);
+            $voices = array_values(array_filter($voices, fn ($value) => $value !== 'none'));
         }
+        if ($instructors === []) $instructors = ['none'];
+        if ($voices === []) $voices = ['none'];
 
         $hasVisibleInstructors = $instructors !== ['none'];
-        $hasAudibleVoices = $voices !== ['none'];
 
-        if (!$hasAudibleVoices && $hasVisibleInstructors) {
+        if ($voices === ['none'] && $hasVisibleInstructors) {
             throw ValidationException::withMessages([
                 'voices' => '“Sin voz” requiere seleccionar también “Sin instructor”.',
-            ]);
-        }
-
-        if ($hasVisibleInstructors && count($instructors) !== count($voices)) {
-            throw ValidationException::withMessages([
-                'voices' => 'Selecciona el mismo número de voces que de instructores.',
             ]);
         }
 
