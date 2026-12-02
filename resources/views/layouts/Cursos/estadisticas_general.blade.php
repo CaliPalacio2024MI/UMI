@@ -149,87 +149,6 @@
             </div>
         </div>
         <script type="application/json" id="estDatosGraficas">@json($graf)</script>
-
-        {{-- Tabla por curso: clic para ver a sus participantes --}}
-        <div class="est-table-wrap">
-            <table class="est-table" id="estTabla">
-                <thead>
-                    <tr>
-                        <th style="width:34px;"></th>
-                        <th>Curso</th>
-                        <th class="est-c">Creado</th>
-                        <th class="est-c">Participantes</th>
-                        <th class="est-c">Sin iniciar</th>
-                        <th class="est-c">En progreso</th>
-                        <th class="est-c">Aprobados</th>
-                        <th>% de aprobación</th>
-                    </tr>
-                </thead>
-                @foreach($cursos as $c)
-                    @php
-                        [$icono, $modTexto] = $modInfo($c['modalidad']);
-                    @endphp
-                    <tbody class="est-grupo">
-                        <tr class="est-fila" tabindex="0" role="button" aria-expanded="false">
-                            <td class="est-c"><i class="fa-solid fa-chevron-right est-flecha"></i></td>
-                            <td>
-                                <span class="est-curso">{{ $c['curso']->title }}</span>
-                                <span class="est-mod"><i class="{{ $icono }}"></i> {{ $modTexto }}</span>
-                            </td>
-                            <td class="est-c">{{ optional($c['curso']->created_at)->format('d/m/Y') ?? '—' }}</td>
-                            <td class="est-c"><strong>{{ $c['participantes'] }}</strong></td>
-                            <td class="est-c">{{ $c['sin_iniciar'] }}</td>
-                            <td class="est-c">{{ $c['en_progreso'] }}</td>
-                            <td class="est-c"><span class="est-cuenta">{{ $c['aprobados'] }}</span></td>
-                            <td class="est-prog">
-                                <span>{{ $c['porcentaje'] }}%</span>
-                                <div class="est-bar"><div style="width: {{ $c['porcentaje'] }}%"></div></div>
-                            </td>
-                        </tr>
-                        <tr class="est-detalle" hidden>
-                            <td colspan="8">
-                                @if($c['filas']->isEmpty())
-                                    <div class="est-nadie">Nadie ha tomado este curso todavía.</div>
-                                @else
-                                    <div class="est-sub-wrap">
-                                        <table class="est-sub-tabla">
-                                            <thead>
-                                                <tr>
-                                                    <th>Nombre</th>
-                                                    <th>RFC</th>
-                                                    <th>{{ $esUniversidad ? 'Carrera' : 'Departamento' }}</th>
-                                                    @unless($esUniversidad)<th>Puesto</th>@endunless
-                                                    <th>Avance</th>
-                                                    <th class="est-c">Estado</th>
-                                                    <th class="est-c">Calificación</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                @foreach($c['filas'] as $f)
-                                                    @php $perfil = $perfiles[$f['persona']->id] ?? ['area' => '—', 'puesto' => '—']; @endphp
-                                                    <tr>
-                                                        <td class="est-nombre">{{ \App\Services\Certificados::nombre($f['persona']) }}</td>
-                                                        <td>{{ $f['persona']->RFC ?? '—' }}</td>
-                                                        <td>{{ $perfil['area'] ?? '—' }}</td>
-                                                        @unless($esUniversidad)<td>{{ $perfil['puesto'] ?? '—' }}</td>@endunless
-                                                        <td class="est-prog">
-                                                            <span>{{ (int) $f['progreso'] }}%</span>
-                                                            <div class="est-bar"><div style="width: {{ (int) $f['progreso'] }}%"></div></div>
-                                                        </td>
-                                                        <td class="est-c"><span class="est-estado {{ $claseEstado($f['estado']) }}">{{ $f['estado'] }}</span></td>
-                                                        <td class="est-c">{{ is_null($f['calificacion']) ? '—' : $f['calificacion'] }}</td>
-                                                    </tr>
-                                                @endforeach
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                @endif
-                            </td>
-                        </tr>
-                    </tbody>
-                @endforeach
-            </table>
-        </div>
         @endif
     @endif
 </div>
@@ -313,27 +232,17 @@
 
 <script>
 (function () {
-    // Abrir / cerrar un curso para ver a sus participantes
-    const tabla = document.getElementById('estTabla');
-    if (tabla) {
-        tabla.querySelectorAll('.est-grupo').forEach((g) => {
-            const fila = g.querySelector('.est-fila');
-            const alternar = () => {
-                const abierto = !g.classList.contains('abierto');
-                g.classList.toggle('abierto', abierto);
-                g.querySelector('.est-detalle').hidden = !abierto;
-                fila.setAttribute('aria-expanded', abierto ? 'true' : 'false');
-            };
-            fila.addEventListener('click', alternar);
-            fila.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); }
-            });
-        });
+    // Gráficas: Chart.js se carga al final de la página, así que si aún no existe se espera a que termine de cargar
+    const nodo = document.getElementById('estDatosGraficas');
+    if (!nodo) return;
+    if (typeof Chart === 'undefined') {
+        window.addEventListener('load', dibujar, { once: true });
+    } else {
+        dibujar();
     }
 
-    // Gráficas (Chart.js ya viene cargado en el layout)
-    const nodo = document.getElementById('estDatosGraficas');
-    if (!nodo || typeof Chart === 'undefined') return;
+    function dibujar() {
+    if (typeof Chart === 'undefined' || !document.body.contains(nodo)) return;
     const d = JSON.parse(nodo.textContent);
     const VERDE = '#16a34a', AMBAR = '#f59e0b', GRIS = '#cbd5e1';
     const conEtiquetas = (typeof ChartDataLabels !== 'undefined') ? [ChartDataLabels] : [];
@@ -389,6 +298,7 @@
     };
     dona('grafEstados', ['Aprobados', 'En progreso', 'Sin iniciar'], d.estados, [VERDE, AMBAR, GRIS]);
     dona('grafModalidad', ['Presencial', 'Virtual', 'Híbrido'], d.modalidad, ['#2f4b7c', '#0ea5e9', '#8b5cf6']);
+    }
 })();
 </script>
 @endsection
