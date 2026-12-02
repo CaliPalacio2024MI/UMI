@@ -364,8 +364,9 @@
 {{-- 8. Contraseña --}}
 {{-- Campo: Contraseña --}}
 <div class="form-group">
-    <div style="display: flex; align-items: center; gap: 12px; width: 100%;">
-        <label for="password" style="flex: 0 0 auto; margin: 0; font-weight: 600; white-space: nowrap;">Contraseña</label>
+    {{-- Alineado arriba: si aparece un error abajo, la etiqueta se queda junto a la caja --}}
+    <div style="display: flex; align-items: flex-start; gap: 12px; width: 100%;">
+        <label for="password" style="flex: 0 0 auto; margin: 0; padding-top: 14px; font-weight: 600; white-space: nowrap;">Contraseña</label>
         <div style="flex: 1 1 auto; min-width: 0;">
             <input type="password"
                    id="password"
@@ -383,7 +384,7 @@
     @enderror
     
     @if(isset($item))
-        <small style="display: block; color: #555; margin-top: 6px;">Dejar en blanco para no cambiar la contraseña. Si capturas una nueva: mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo.</small>
+        <small style="display: block; color: #555; margin-top: 6px;">Déjala vacía para no cambiarla.</small>
     @else
         <small style="display: block; color: #555; margin-top: 6px;">Mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo.</small>
     @endif
@@ -468,6 +469,8 @@
     </div>
 </div>
 <div class="form-group" id="institution-access-wrapper" style="margin-top: 6px;">
+    {{-- Avisa que se mandó la lista: al editar, lo desmarcado se le quita al usuario --}}
+    <input type="hidden" name="institution_access_sent" value="1">
     <div id="institution-access-list" style="display: grid; gap: 8px;"></div>
 </div>
 <script>
@@ -614,6 +617,11 @@
 
                 ensureInstitutionSelection();
                 syncInstitutionFields();
+                // Si apagó "Agregar Propiedades Adicionales", se queda solo con la principal
+                if (!roleSwitch.checked && institutionAccessList) {
+                    institutionAccessList.querySelectorAll('input[name="institution_access[]"]:not(:disabled)')
+                        .forEach(cb => { cb.checked = false; });
+                }
                 // Mensaje útil para detectar qué campo HTML5 está bloqueando el submit.
                 const invalidField = modalForm.querySelector(':invalid');
                 if (invalidField) {
@@ -1250,10 +1258,12 @@ function filtrarNombresPorDepartamentoYPuesto() {
     ) {
         nombreApiSelect.value = '';
 
-        if (nombreApiHidden) nombreApiHidden.value = '';
-        if (apellidoPaternoInput) apellidoPaternoInput.value = '';
-        if (apellidoMaternoInput) apellidoMaternoInput.value = '';
-        if (rfcInput) rfcInput.value = '';
+        if (!(typeof modoEdicion !== 'undefined' && modoEdicion)) {
+            if (nombreApiHidden) nombreApiHidden.value = '';
+            if (apellidoPaternoInput) apellidoPaternoInput.value = '';
+            if (apellidoMaternoInput) apellidoMaternoInput.value = '';
+            if (rfcInput) rfcInput.value = '';
+        }
     }
 
     if (coincidencias === 0) {
@@ -1753,6 +1763,9 @@ function updateWorkstationDropdown() {
     }
 
     function clearPersonFields() {
+        // Al EDITAR un usuario sus datos (apellidos, RFC/CURP) ya vienen guardados: no se borran
+        // cuando el formulario recarga departamentos y puestos desde la API.
+        if (typeof modoEdicion !== 'undefined' && modoEdicion) return;
         if (nombreApiHidden) nombreApiHidden.value = '';
         if (apellidoPaternoInput) apellidoPaternoInput.value = '';
         if (apellidoMaternoInput) apellidoMaternoInput.value = '';

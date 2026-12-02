@@ -654,5 +654,86 @@ function fillAndOpenModal(modal, btn) {
 <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 
 @stack('scripts')
+@include('layouts.components.password-eye')
+
+  {{-- Menú en celular: el botón ☰ abre el menú completo (con textos y submenús) --}}
+  <style>
+    /* El cuadro de "¿Eliminar este curso?" solo se ve cuando se abre (aunque cambies de página) */
+    body > .umi-confirm-overlay:not(.is-open) { display: none !important; }
+    @media (max-width: 600px) {
+      /* Sin esto, el menú abierto se queda atrapado arriba de la página */
+      body.menu-abierto .app-container { contain: none !important; }
+      .sidebar { display: none !important; }
+      body.menu-abierto { overflow: hidden; }
+      body.menu-abierto .sidebar {
+        display: flex !important; flex-direction: column; position: fixed; inset: 0;
+        z-index: 1000; background: #efefef; overflow-y: auto; padding: 64px 14px 14px;
+        flex: none !important; width: auto !important; min-width: 0 !important; max-width: none !important;
+      }
+      body.menu-abierto .sidebar .menu li a { justify-content: flex-start !important; padding: 12px 16px !important; }
+      body.menu-abierto .sidebar .menu li a .text,
+      body.menu-abierto .sidebar .btn-logout .text { display: inline !important; }
+      body.menu-abierto .sidebar .btn-logout { justify-content: flex-start !important; }
+      /* Los submenús se abren hacia abajo, dentro del mismo menú */
+      body.menu-abierto .sidebar .menu ul li.has-submenu > .submenu,
+      body.menu-abierto .sidebar .menu ul li .submenu li.has-submenu > .submenu {
+        position: static !important; width: auto !important; margin: 6px 0 4px 18px !important; box-shadow: none !important;
+      }
+      /* En celular los submenús se abren/cierran solo con el toque (no con el "hover" de la compu) */
+      body.menu-abierto .sidebar li.has-submenu > .submenu { display: none !important; }
+      body.menu-abierto .sidebar li.has-submenu.sub-movil > .submenu { display: block !important; }
+      /* Botón ☰ siempre visible (azul), aunque la página tenga otros estilos para botones */
+      #mobile-menu-toggle {
+        display: flex !important; align-items: center; justify-content: center;
+        position: fixed !important; top: 12px !important; left: 12px !important;
+        width: 44px !important; height: 44px !important; padding: 0 !important;
+        background: #2f4b7c !important; color: #fff !important; border: 0 !important;
+        border-radius: 10px !important; box-shadow: 0 4px 12px rgba(0,0,0,.25) !important;
+        opacity: 1 !important; visibility: visible !important; z-index: 1001 !important; transform: none !important;
+      }
+      #mobile-menu-toggle svg { width: 24px !important; height: 24px !important; fill: #fff !important; display: block !important; }
+      #mobile-menu-toggle svg path { fill: #fff !important; }
+      /* Que el nombre del usuario no quede debajo del botón */
+      .main-content .header { padding-left: 56px !important; }
+    }
+  </style>
+  <script>
+    (function () {
+      // La navegación sin recargar vuelve a ejecutar este script: solo se instala una vez
+      if (window.__menuMovilListo) return;
+      window.__menuMovilListo = true;
+      var abrir = '<path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>';
+      var cerrar = '<path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>';
+      function abierto() { return document.body.classList.contains('menu-abierto'); }
+      function poner(si) {
+        document.body.classList.toggle('menu-abierto', si);
+        if (!si) document.querySelectorAll('.sidebar .sub-movil').forEach(function (x) { x.classList.remove('sub-movil'); });
+        var btn = document.getElementById('mobile-menu-toggle');
+        if (!btn) return;
+        btn.setAttribute('aria-label', si ? 'Cerrar menú' : 'Abrir menú');
+        btn.setAttribute('aria-expanded', si ? 'true' : 'false');
+        var svg = btn.querySelector('svg'); if (svg) svg.innerHTML = si ? cerrar : abrir;
+      }
+      document.addEventListener('click', function (e) {
+        if (!(e.target instanceof Element)) return;
+        if (e.target.closest('#mobile-menu-toggle')) { poner(!abierto()); return; }
+        if (!abierto()) return;
+        var a = e.target.closest('.sidebar a');
+        if (!a) return;
+        var li = a.parentElement;
+        if (li && li.classList.contains('has-submenu')) {
+          // "Cursos", "Mi Información"...: solo despliega su submenú
+          e.preventDefault();
+          e.stopPropagation();
+          var abrirSub = !li.classList.contains('sub-movil');
+          Array.prototype.forEach.call(li.parentElement.children, function (h) { h.classList.remove('sub-movil'); });
+          if (abrirSub) li.classList.add('sub-movil');
+        } else {
+          poner(false); // eligió una opción: se cierra el menú
+        }
+      }, true);
+      window.addEventListener('resize', function () { if (window.innerWidth > 600) poner(false); });
+    })();
+  </script>
 </body>
 </html>

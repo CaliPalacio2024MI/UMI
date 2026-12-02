@@ -5,6 +5,11 @@
 @vite(['resources/css/Cursos/topic.css','resources/js/app.js'])
 
 @section('content')
+
+@php
+    $umiInstructorNames = ['toby' => 'Toby', 'meli' => 'Meli', 'instructor_male' => 'Instructor masculino', 'instructor_female' => 'Instructor femenino', 'none' => 'Sin instructor'];
+    $umiVoiceNames = ['toby' => 'Voz de Toby', 'meli' => 'Voz de Meli', 'male' => 'Voz masculina', 'female' => 'Voz femenina', 'none' => 'Sin voz'];
+@endphp
 <div class="topics-container">
 
     {{-- Mensaje de éxito --}}
@@ -46,24 +51,29 @@
                     @csrf
                     <input type="hidden" name="course_id" value="{{ $course->id}}">
 
+                    <input type="hidden" name="selection_mode" value="topic_templates">
                     <div class="form-group">
-                        <label style="font-weight: bold;">Seleccionar Temas de la Biblioteca</label>
-
-                        <div class="form-group mb-2">
-                            <input type="text" id="searchTopics" class="form-control" placeholder="Buscar tema...">
-                        </div>    
-
-                        <select id="topic_templates" name="topic_templates[]" class="form-control" multiple>
-                            @foreach ($topicTemplates as $topic)
-                                <option value="{{ $topic->id}}">
-                                    {{ $topic->title }}
-                                </option>    
-                            @endforeach
-                        </select>
-                        
-                        <small class="text-muted">
-                            Puedes seleccionar varios manteniendo CTRL.
-                        </small>
+                        <div class="umi-picker-title-row">
+                            <label for="searchTopics">Seleccionar temas de la biblioteca</label>
+                            <span class="umi-selected-count" data-selected-count="topic_templates">0 seleccionados</span>
+                        </div>
+                        <input type="text" id="searchTopics" class="form-control umi-picker-search" placeholder="Buscar tema..." autocomplete="off">
+                        <div id="topic_templates" class="umi-template-picker" role="group" aria-label="Temas disponibles">
+                            @forelse ($topicTemplates as $topic)
+                                @php $topicNarrationOption = \App\Support\NarrationSelection::fromModel($topic); @endphp
+                                <label class="umi-template-choice" data-template-option data-search-text="{{ Str::lower($topic->title) }}">
+                                    <input type="checkbox" name="topic_templates[]" value="{{ $topic->id }}" data-template-checkbox="topic_templates">
+                                    <span class="umi-choice-check" aria-hidden="true"></span>
+                                    <span class="umi-template-choice-content">
+                                        <strong>{{ $topic->title }}</strong>
+                                        <small>{{ collect($topicNarrationOption['instructors'])->map(fn($v) => $umiInstructorNames[$v] ?? $v)->implode(' + ') }} · {{ collect($topicNarrationOption['voices'])->map(fn($v) => $umiVoiceNames[$v] ?? $v)->implode(' + ') }}</small>
+                                    </span>
+                                </label>
+                            @empty
+                                <p class="umi-picker-empty">Todavía no hay temas en la biblioteca.</p>
+                            @endforelse
+                        </div>
+                        <small class="text-muted">Marca uno o varios temas. Cada uno conservará la configuración de narración de su plantilla.</small>
                     </div>        
                 {{-- <form id="topic-form" action="{{ route('topics.store') }}" method="POST" enctype="multipart/form-data">
                     @csrf
@@ -184,22 +194,29 @@
                         <input type="text" id="searchSubtopics" class="form-control" placeholder="Buscar subtema...">
                     </div> --}}
                     
+                    <input type="hidden" name="selection_mode" value="subtopic_templates">
                     <div class="form-group">
-                        <label style="font-weight: bold;">Seleccionar subtemas desde la biblioteca</label>
-
-                        <input type="text" id="searchSubtopics" class="form-control" placeholder="Buscar subtema...">
-
-                        <select id="subtopic_templates" name="subtopic_templates[]" class="form-control" multiple>
-                            @foreach($subtopicTemplates as $sub)
-                                <option value="{{ $sub->id }}">
-                                    {{ $sub->title }}
-                                </option>    
-                            @endforeach
-                        </select>
-                        
-                        <small class="text-muted">
-                            Puedes seleccionar varios con CTRL
-                        </small>
+                        <div class="umi-picker-title-row">
+                            <label for="searchSubtopics">Seleccionar subtemas de la biblioteca</label>
+                            <span class="umi-selected-count" data-selected-count="subtopic_templates">0 seleccionados</span>
+                        </div>
+                        <input type="text" id="searchSubtopics" class="form-control umi-picker-search" placeholder="Buscar subtema..." autocomplete="off">
+                        <div id="subtopic_templates" class="umi-template-picker" role="group" aria-label="Subtemas disponibles">
+                            @forelse($subtopicTemplates as $sub)
+                                @php $subNarration = \App\Support\NarrationSelection::fromModel($sub); @endphp
+                                <label class="umi-template-choice" data-template-option data-search-text="{{ Str::lower($sub->title) }}">
+                                    <input type="checkbox" name="subtopic_templates[]" value="{{ $sub->id }}" data-template-checkbox="subtopic_templates">
+                                    <span class="umi-choice-check" aria-hidden="true"></span>
+                                    <span class="umi-template-choice-content">
+                                        <strong>{{ $sub->title }}</strong>
+                                        <small>{{ collect($subNarration['instructors'])->map(fn($v) => $umiInstructorNames[$v] ?? $v)->implode(' + ') }} · {{ collect($subNarration['voices'])->map(fn($v) => $umiVoiceNames[$v] ?? $v)->implode(' + ') }}</small>
+                                    </span>
+                                </label>
+                            @empty
+                                <p class="umi-picker-empty">Todavía no hay subtemas en la biblioteca.</p>
+                            @endforelse
+                        </div>
+                        <small class="text-muted">Marca uno o varios subtemas. Cada uno conservará la configuración de narración de su plantilla.</small>
                     </div>        
 
                     {{-- Campos Subtema (simples) 
@@ -272,7 +289,7 @@
                                 <strong>Marcar como Examen Final</strong>
                             </summary>
                             <small class="exam-note">
-                                Si se marca, esta actividad se ocultará hasta que se complete el 100% del curso.
+                                Si se marca, esta actividad se ocultará hasta que se complete el 100% del curso. El Examen Final siempre es de tipo Examen (Múltiples preguntas).
                             </small>
                         </details>
                     </div>
@@ -404,7 +421,7 @@
                     <h3>Editando Tema</h3>
                     <p id="edit-topic-context" style="color: #007bff; font-weight: bold;"></p>
                 </div>
-                <form id="edit-topic-form" action="" method="POST" enctype="multipart/form-data">
+                <form id="edit-topic-form" action="" method="POST" enctype="multipart/form-data" class="umi-narration-form">
                     @csrf
                     @method('PUT')
                     
@@ -438,8 +455,15 @@
                         </div>
                     </div>
 
-                    {{-- OPCIONES DE TORTUGUITA CON SEGMENTOS (EDICIÓN) --}}
-<div id="edit-topic-turtle-options" style="display: none; margin-top: 15px; padding: 15px; border: 1px solid #e0e0e0; border-radius: 8px; background: #fafafa;">
+                    {{-- Selección independiente del personaje y la voz --}}
+                    @include('partials.narration-selectors', [
+                        'prefix' => 'course-edit-topic',
+                        'selectedInstructors' => ['none'],
+                        'selectedVoices' => ['none']
+                    ])
+
+                    {{-- Se conserva el ajuste heredado de segmentos de video durante la transición --}}
+                    <div id="edit-topic-turtle-options" style="display: none; margin-top: 15px; padding: 15px; border: 1px solid #e0e0e0; border-radius: 8px; background: #fafafa;">
     
     <div class="form-group">
         <label>
@@ -469,6 +493,7 @@
             <select name="turtle_voice" id="edit_topic_turtle_voice" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
                 <option value="0">🐢 Toby</option>
                 <option value="1">🐢 Mely</option>
+                <option value="2">🐢 Ambos (Alternado)</option>
             </select>
             <small style="display: block; margin-top: 5px; color: #666;">
                 La tortuguita aparecerá durante todo el video
@@ -507,26 +532,11 @@
        {{-- Columna lista de temas --}}                
 <div class="topics-list">
     <div class="topics-list-header">
-        <div style="margin-bottom: 5px;">
-            <div style="display: flex; align-items: center; gap: 20px; margin-bottom: 10px;">
-                <h3>Temas del Curso ({{ $course->topics->count() }})</h3>
-                
-                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                    <input 
-                        type="checkbox" 
-                        name="show_welcome" 
-                        id="show_welcome"
-                        data-course-id="{{ $course->id }}"
-                        {{ $course->show_welcome ? 'checked' : '' }}
-                        style="width: 18px; height: 18px; cursor: pointer;">
-                    <span style="font-size: 14px;">🐢 Mostrar bienvenida</span>
-</label>
-                </label>
-            </div>
-            
-            <p id="selection-context" style="font-size: 0.9em; color: #555; min-height: 1.2em;"></p>
+        <div class="topics-list-heading">
+            <h3>Temas del Curso ({{ $course->topics->count() }})</h3>
+            <p id="selection-context" aria-live="polite">Selecciona un tema o subtema para administrar su contenido.</p>
         </div>
-        <div class="content-btn" style="display: flex; gap: 8px; margin-bottom: 10px;">
+        <div class="content-btn">
             <button id="mode-topic" class="btn-topic" data-mode="topic">+ Añadir Tema </button>
             <button id="mode-subtopic" class="btn-subtopic" data-mode="subtopic" disabled>+ Añadir Subtema </button>
             <button id="mode-activity" class="btn-activities" data-mode="activity" disabled>+ Añadir Actividad </button>
@@ -594,7 +604,10 @@
                 
                 @forelse ($allItems as $item)
                     @if($item['type'] === 'topic')
-                        @php $topic = $item['data']; @endphp
+                        @php
+                            $topic = $item['data'];
+                            $topicNarration = \App\Support\NarrationSelection::fromModel($topic);
+                        @endphp
                         
                 <div class="topic-card" data-topic-id="{{ $topic->id }}" data-topic-title="{{ $topic->title }}">
                     <div class="card-body">
@@ -606,6 +619,10 @@
                                 <div>
                                     <h5 class="topic-title" style="font-weight: 600; font-size: 15px;">{{ $topic->title }}</h5>
                                     <p class="topic-description">{{ $topic->description }}</p>
+                                    <div class="umi-course-narration-summary">
+                                                <span class="umi-narration-chip">Instructor: {{ collect($topicNarration['instructors'])->map(fn($v) => $umiInstructorNames[$v] ?? $v)->implode(' + ') }}</span>
+                                        <span class="umi-narration-chip voice">Voz: {{ collect($topicNarration['voices'])->map(fn($v) => $umiVoiceNames[$v] ?? $v)->implode(' + ') }}</span>
+                                    </div>
                                 </div>
                             </div>
 
@@ -619,6 +636,10 @@
                                         data-show-title="{{ $topic->show_title ? '1' : '0' }}"
                                         data-show-turtle="{{ $topic->show_turtle ? '1' : '0' }}"
                                         data-turtle-voice="{{ $topic->turtle_voice ?? '0' }}"
+                                        data-instructor="{{ $topic->instructor ?? '' }}"
+                                        data-voice="{{ $topic->voice ?? '' }}"
+                                        data-instructors='@json(\App\Support\NarrationSelection::fromModel($topic)['instructors'])'
+                                        data-voices='@json(\App\Support\NarrationSelection::fromModel($topic)['voices'])'
                                         data-video-segments='@json($topic->video_segments)'
                                         data-update-url="{{ route('topics.update', $topic->id) }}"
                                         title="Editar Tema">
@@ -646,11 +667,6 @@
                                 <a href="{{ asset('storage/' . $topic->file_path) }}" target="_blank" class="text-decoration-none">
                                      Ver Archivo Adjunto
                                 </a>
-                                @if($topic->show_turtle)
-                                    <span style="font-size: 14px; color: #28a745; margin-left: 10px;">
-                                        🐢 Con {{ $topic->turtle_voice == 0 ? 'Toby' : 'Mely' }}
-                                    </span>
-                                @endif
                             </div>
                         @endif
 
@@ -695,6 +711,11 @@
                                         <div>
                                             <h6 class="subtopic-title" style="font-size: 13px">• {{ $subtopic->title }}</h6>
                                             <p class="subtopic-description" style="margin-left: 10px">{{ $subtopic->description }}</p>
+                                            <div class="umi-course-narration-summary" style="margin-left:10px;">
+                                                @php $subtopicNarration = \App\Support\NarrationSelection::fromModel($subtopic); @endphp
+                                                <span class="umi-narration-chip">Instructor: {{ collect($subtopicNarration['instructors'])->map(fn($v) => $umiInstructorNames[$v] ?? $v)->implode(' + ') }}</span>
+                                                <span class="umi-narration-chip voice">Voz: {{ collect($subtopicNarration['voices'])->map(fn($v) => $umiVoiceNames[$v] ?? $v)->implode(' + ') }}</span>
+                                            </div>
                                         </div>
                                         {{-- Botón eliminar Subtema --}}
                                         <form action="{{ route('subtopics.destroy', $subtopic) }}" method="POST" 
@@ -713,11 +734,6 @@
                                             <a href="{{ asset('storage/' . $subtopic->file_path) }}" target="_blank" class="text-decoration-none">
                                                  Ver Archivo Adjunto
                                             </a>
-                                            @if($subtopic->show_turtle)
-                                                <span style="font-size: 14px; color: #28a745; margin-left: 10px;">
-                                                    🐢 Con {{ $subtopic->turtle_voice == 0 ? 'Toby' : 'Mely' }}
-                                                </span>
-                                            @endif
                                         </div>
                                     @endif
 
@@ -787,6 +803,8 @@
         </div>
     
 </div>
+
+@include('partials.narration-validation')
 @endsection
 
 @once
@@ -1049,6 +1067,24 @@ document.addEventListener('DOMContentLoaded', function() {
     // ===================================================
     const activityTypeSelect = document.getElementById('activity_type');
 
+    // Examen Final: siempre tipo "Examen (Múltiples preguntas)"
+    const finalExamCheck = document.getElementById('is_final_exam_checkbox');
+    if (finalExamCheck && activityTypeSelect && !finalExamCheck.dataset.listo) {
+        finalExamCheck.dataset.listo = '1';
+        const aplicarExamenFinal = () => {
+            const marcado = finalExamCheck.checked;
+            Array.from(activityTypeSelect.options).forEach((o) => {
+                if (o.value && o.value !== 'Examen') o.disabled = marcado;
+            });
+            if (marcado && activityTypeSelect.value !== 'Examen') {
+                activityTypeSelect.value = 'Examen';
+                activityTypeSelect.dispatchEvent(new Event('change'));
+            }
+        };
+        finalExamCheck.addEventListener('change', aplicarExamenFinal);
+        aplicarExamenFinal();
+    }
+
     if (activityTypeSelect) {
         activityTypeSelect.addEventListener('change', function () {
             const selectedType = this.value;
@@ -1076,6 +1112,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
         });
+    }
+
+    // Si la página regresa con un error y ya había un tipo elegido,
+    // se vuelve a activar su plantilla (si no, sus campos quedan bloqueados y no se envían).
+    if (activityTypeSelect && activityTypeSelect.value) {
+        activityTypeSelect.dispatchEvent(new Event('change'));
     }
 
     // ===================================================
@@ -1348,6 +1390,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const showTurtle = btn.dataset.showTurtle;
             const videoSegments = btn.dataset.videoSegments; // ✅ AGREGAR ESTA LÍNEA
             const turtleVoice = btn.dataset.turtleVoice;
+            const instructor = btn.dataset.instructor || '';
+            const voice = btn.dataset.voice || '';
             const updateUrl = btn.dataset.updateUrl;
 
             const editForm = document.getElementById('form-edit-topic');
@@ -1362,6 +1406,22 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit-description').value = description || '';
             document.getElementById('current-file-path').value = filePath || '';
             document.getElementById('edit-show-title').checked = (showTitle === '1');
+
+            const parseSelection = (raw, fallback) => {
+                try { const parsed = JSON.parse(raw || '[]'); return Array.isArray(parsed) && parsed.length ? parsed : fallback; }
+                catch (_) { return fallback; }
+            };
+            const selectedInstructors = parseSelection(btn.dataset.instructors, instructor ? [instructor] : ['none']);
+            const selectedVoices = parseSelection(btn.dataset.voices, voice ? [voice] : ['none']);
+            const instructorGroup = document.getElementById('course-edit-topic-instructors');
+            const voiceGroup = document.getElementById('course-edit-topic-voices');
+            [instructorGroup, voiceGroup].forEach((group, position) => {
+                if (!group) return;
+                const selectedValues = position === 0 ? selectedInstructors : selectedVoices;
+                group.querySelectorAll('input[type="checkbox"]').forEach(input => {
+                    input.checked = selectedValues.includes(input.value);
+                });
+            });
 
             const currentFileText = document.getElementById('current-file-text');
             const editTurtleOptions = document.getElementById('edit-topic-turtle-options');
@@ -1690,94 +1750,38 @@ if (editFormDebug) {
 </script>
 
 <script>
-// ========== AUTO-GUARDAR CHECKBOX DE BIENVENIDA ==========
-document.addEventListener('DOMContentLoaded', function() {
-    const checkbox = document.getElementById('show_welcome');
-    
-    if (!checkbox) {
-        console.warn('Checkbox show_welcome no encontrado');
-        return;
+document.addEventListener('DOMContentLoaded', function () {
+    function setupTemplatePicker(searchId, pickerId, groupName) {
+        const search = document.getElementById(searchId);
+        const picker = document.getElementById(pickerId);
+        if (!search || !picker) return;
+
+        const items = Array.from(picker.querySelectorAll('[data-template-option]'));
+        const counter = document.querySelector('[data-selected-count="' + groupName + '"]');
+        const checkboxes = Array.from(picker.querySelectorAll('input[type="checkbox"][name="' + groupName + '[]"]'));
+
+        const updateCounter = () => {
+            if (counter) {
+                const count = checkboxes.filter(input => input.checked).length;
+                counter.textContent = count + (count === 1 ? ' seleccionado' : ' seleccionados');
+            }
+        };
+
+        search.addEventListener('input', function () {
+            const term = this.value.trim().toLocaleLowerCase('es-MX');
+            items.forEach(item => {
+                const text = (item.dataset.searchText || item.textContent).toLocaleLowerCase('es-MX');
+                item.hidden = !text.includes(term);
+            });
+        });
+
+        checkboxes.forEach(input => input.addEventListener('change', updateCounter));
+        updateCounter();
     }
 
-    const courseId = checkbox.dataset.courseId;
-    const originalValue = {{ $course->show_welcome ? 'true' : 'false' }};
-
-    console.log('🐢 Checkbox inicializado - Valor original:', originalValue);
-
-    checkbox.addEventListener('change', function() {
-        const isChecked = this.checked;
-
-        console.log('🔄 Cambiando a:', isChecked);
-
-        const formData = new FormData();
-        formData.append('_token', '{{ csrf_token() }}');
-        formData.append('show_welcome', isChecked ? '1' : '0');
-
-        fetch(`/cursos/${courseId}/welcome`, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json'
-            },
-            body: formData
-        })
-        .then(response => response.json())
-        .then(data => {
-            console.log('✅ Respuesta del servidor:', data);
-
-            if (data.success) {
-                // Feedback visual
-                checkbox.style.outline = '3px solid #4CAF50';
-                
-                setTimeout(() => {
-                    checkbox.style.outline = 'none';
-                    
-                    // Recargar solo si cambió el valor
-                    if (isChecked !== (originalValue === 'true')) {
-                        console.log('🔄 Recargando página para actualizar vista...');
-                        setTimeout(() => location.reload(), 600);
-                    }
-                }, 800);
-            }
-        })
-        .catch(error => {
-            console.error('❌ Error:', error);
-            alert('Error al guardar la configuración');
-            checkbox.checked = !isChecked; // revertir
-        });
-    });
+    setupTemplatePicker('searchTopics', 'topic_templates', 'topic_templates');
+    setupTemplatePicker('searchSubtopics', 'subtopic_templates', 'subtopic_templates');
 });
-</script>
-<script>
-    document.getElementById('searchTopics').addEventListener('keyup', function(){
-
-        let search = this.value.toLowerCase();
-        let options = document.getElementById('topic_templates').options;
-
-        for (let i = 0; i < options.length; i++) {
-            let text = options[i].text.toLowerCase();
-
-            if (text.includes(search)) {
-                options[i].style.display = '';
-            } else {
-                options[i].style.display = 'none';
-            }
-        }
-    });
-    </script>
-
-    <script>
-    document.getElementById('searchSubtopics').addEventListener('keyup', function(){
-
-        let search = this.value.toLowerCase();
-        let options = document.getElementById('suntopic_templates').options;
-
-        for (let i = 0; i < options.length; i++) {
-            let text = options[i].text.toLowerCase();
-
-            options[i].style.display = text.includes(search) ? '' : 'none';
-        }
-    });
 </script>
 
 

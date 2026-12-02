@@ -27,7 +27,7 @@
                     <h3 style="color: white; margin: 0;">Editar Tema</h3>
                 </div>
 
-                <form method="POST" action="{{ route('templates.update', $template->id) }}" enctype="multipart/form-data" style="padding: 20px; background: white;">
+                <form method="POST" action="{{ route('templates.update', $template->id) }}" enctype="multipart/form-data" class="umi-narration-form" style="padding: 20px; background: white;">
                     @csrf
                     @method('PUT')
 
@@ -42,12 +42,18 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="file" style="font-weight: bold;">Cambiar Archivo (Opcional)</label>
-                        <input type="file" name="file" id="file" class="form-control">
+                        <label for="file" style="font-weight: bold;">Material adjunto (PDF o video) — Opcional</label>
+                        <input type="file" name="file" id="file" class="form-control" accept=".pdf,.mp4,.doc,.docx">
                         @if($template->file_path)
                             <small class="text-muted">Archivo actual: {{ basename($template->file_path) }}</small>
                         @endif
                     </div>
+
+                    @include('partials.narration-selectors', [
+                        'prefix' => 'topic-template-edit',
+                        'selectedInstructors' => \App\Support\NarrationSelection::fromModel($template)['instructors'],
+                        'selectedVoices' => \App\Support\NarrationSelection::fromModel($template)['voices']
+                    ])
 
                     <div class="form-actions" style="margin-top: 20px;">
                         {{-- Botón guardar cambios --}}
@@ -76,7 +82,20 @@
                             {{-- Título --}}
                             <h4 style="margin: 0; color: {{ $item->id == $template->id ? '#1a3a63' : '#333' }}; font-weight: bold;">
                                 {{ $item->title }}
-                            </h4>
+                            </h4>{{-- Configuración independiente guardada en la plantilla --}}
+                            @php
+                                $narration = \App\Support\NarrationSelection::fromModel($item);
+                                $instructorNames = ['toby' => 'Toby', 'meli' => 'Meli', 'instructor_male' => 'Instructor masculino', 'instructor_female' => 'Instructor femenino', 'none' => 'Sin instructor'];
+                                $voiceNames = ['toby' => 'Voz de Toby', 'meli' => 'Voz de Meli', 'male' => 'Voz masculina', 'female' => 'Voz femenina', 'none' => 'Sin voz'];
+                            @endphp
+                            <div class="umi-selection-summary">
+                                @foreach($narration['instructors'] as $selectedInstructor)
+                                    <span class="umi-narration-chip">{{ $instructorNames[$selectedInstructor] ?? $selectedInstructor }}</span>
+                                @endforeach
+                                @foreach($narration['voices'] as $selectedVoice)
+                                    <span class="umi-narration-chip voice">{{ $voiceNames[$selectedVoice] ?? $selectedVoice }}</span>
+                                @endforeach
+                            </div>
                             <p style="margin: 5px 0 0; color: #666; font-size: 0.85rem;">
                                 {{ Str::limit($item->description, 80) }}
                             </p>
@@ -84,7 +103,7 @@
 
                         <div class="topic-actions">
                             @if($item->id != $template->id)
-                            <a href="{{ route('templates.edit', $template->id) }}" title="Editar Tema" style="color: #010a16; font-size: 1.2rem; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.2)'" onmouseout="this.style.transform='scale(1)'">
+                            <a href="{{ route('templates.edit', $item->id) }}" title="Editar Tema" style="color: #010a16; font-size: 1.2rem; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.2)'" onmouseout="this.style.transform='scale(1)'">
                                 <i class="fas fa-edit"></i>
                             </a>
                             @endif 
@@ -95,4 +114,6 @@
         </div>
     </div>
 </div>
+
+@include('partials.narration-validation')
 @endsection

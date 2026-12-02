@@ -185,6 +185,40 @@ label[for="password"] {
         flex: 0.7;
         padding: 20px;
     }
+
+    /* Celular: los logos van dentro de la foto (antes tapaban el botón Ingresar) */
+    html, body {
+        overflow: auto;
+    }
+
+    .login-container {
+        height: auto;
+        min-height: 100vh;
+    }
+
+    .login-left {
+        position: relative;
+        flex: none;
+        height: 30vh;
+    }
+
+    .logos {
+        left: 0;
+        right: 0;
+        bottom: 8px;
+        justify-content: center;
+        gap: 14px;
+        pointer-events: none;
+    }
+
+    .logos img {
+        width: 70px !important;
+        height: auto !important;
+    }
+
+    .login-right {
+        flex: none;
+    }
 }
 
 @media (max-width: 1920px) {

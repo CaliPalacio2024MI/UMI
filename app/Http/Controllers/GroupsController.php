@@ -120,7 +120,15 @@ class GroupsController extends Controller
                 ->pluck('careers.name', 'academic_profiles.user_id')
             : collect();
 
-        return Pdf::loadView('pdf.group-list', compact('session', 'hosts', 'attendanceMap', 'esUniversidad', 'carreraDe'))
-            ->download('lista-participantes.pdf');
+        // Curso abierto: en el PDF solo salen quienes asistieron
+        $abierto = $group && ! empty(($group->filters ?? [])['abierto'] ?? null);
+
+        // Calificación mínima por sesión (cursos presenciales por sesiones)
+        $minCalif = $session->course && ! is_null($session->course->min_grade) ? (int) $session->course->min_grade : null;
+
+        $nombre = 'lista-participantes' . ($session->session_number ? '-sesion-' . $session->session_number : '') . '.pdf';
+
+        return Pdf::loadView('pdf.group-list', compact('session', 'hosts', 'attendanceMap', 'esUniversidad', 'carreraDe', 'abierto', 'minCalif'))
+            ->download($nombre);
     }
 }

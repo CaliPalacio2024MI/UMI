@@ -34,6 +34,11 @@ class ActivitiesController extends Controller
         ]);
 
         // Validaciones específicas por tipo
+        // El Examen Final siempre es de tipo Examen (varias preguntas)
+        if ($request->boolean('is_final_exam') && $validatedData['type'] !== 'Examen') {
+            return back()->withInput()->withErrors(['type' => 'El Examen Final debe ser de tipo "Examen (Múltiples preguntas)".']);
+        }
+
         if ($validatedData['type'] === 'Cuestionario'){
             $request->validate([
                 'content.question' => 'required|string',
@@ -167,6 +172,7 @@ class ActivitiesController extends Controller
         $user = Auth::user();
         $score = 0; 
         $message = '¡Actividad completada!';
+        $respuestas = null;   // solo el examen guarda sus respuestas
 
         if ($activity->type === 'Cuestionario') {
     $validated = $request->validate(['answer' => 'required']);
@@ -193,6 +199,7 @@ class ActivitiesController extends Controller
                     $userAnswerIndex = $answerData['a'];
 
                     if (isset($questions[$questionIndex])) {
+                        $respuestas[(int) $questionIndex] = (int) $userAnswerIndex;
                         $correctAnswerIndex = $questions[$questionIndex]['correct_answer'] ?? null;
                         if (strval($userAnswerIndex) === strval($correctAnswerIndex)) $correctCount++;
                     }
@@ -235,9 +242,10 @@ elseif ($activity->type === 'Ahorcado') {
                 'completable_id'   => $activity->id
             ],
 
-            [
-                'score' => $score
-            ]
+            array_filter([
+                'score'   => $score,
+                'answers' => $respuestas,
+            ], fn ($v) => $v !== null)
         );
 
         if ($completion->wasRecentlyCreated || $completion->wasChanged()) {

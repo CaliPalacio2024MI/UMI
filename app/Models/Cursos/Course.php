@@ -76,12 +76,24 @@ class Course extends Model
         'cert_sig_2_path',
         'cert_sig_1_name',
         'cert_sig_2_name',
-        'show_welcome'
+        'show_welcome',
+        // Presencial por sesiones
+        'sessions_count',
+        'min_sessions',
+        'min_grade',
+        // Híbrido: ponderación
+        'virtual_percentage',
+        'presencial_percentage',
     ];
 
     protected $casts = [
-    'show_welcome' => 'boolean',
-];
+        'show_welcome'   => 'boolean',
+        'sessions_count' => 'integer',
+        'min_sessions'   => 'integer',
+        'min_grade'      => 'integer',
+        'virtual_percentage'    => 'integer',
+        'presencial_percentage' => 'integer',
+    ];
 
     public function instructor()
     {
@@ -125,6 +137,46 @@ class Course extends Model
     public function sessions()
     {
         return $this->hasMany(CourseSession::class);
+    }
+
+    /**
+     * Presencial por sesiones: deja creadas las sesiones 1..N (vacías si son nuevas).
+     * Si se bajó el número, quita las sesiones sobrantes solo si no tienen información
+     * (fecha, participantes ni asistencias). Regresa cuántas sobrantes no se pudieron quitar.
+     */
+    public function syncSessionSlots(): int
+    {
+        $total = (int) ($this->sessions_count ?? 0);
+        if ($this->modality !== 'presencial' || $total < 1) {
+            return 0;
+        }
+
+        // Curso que ya tenía horarios antes de configurar sesiones: sus horarios pasan a ser Sesión 1, 2…
+        if (! $this->sessions()->whereNotNull('session_number')->exists()) {
+            $this->sessions()->whereNull('session_number')->orderBy('date')->orderBy('start_time')->limit($total)->get()
+                ->values()->each(fn ($s, $i) => $s->update(['session_number' => $i + 1]));
+        }
+
+        $existentes = $this->sessions()->whereNotNull('session_number')->pluck('session_number')->map(fn ($n) => (int) $n)->all();
+        for ($n = 1; $n <= $total; $n++) {
+            if (! in_array($n, $existentes, true)) {
+                $this->sessions()->create(['session_number' => $n, 'attendance_enabled' => false]);
+            }
+        }
+
+        $sinQuitar = 0;
+        foreach ($this->sessions()->where('session_number', '>', $total)->get() as $sobrante) {
+            $tieneDatos = $sobrante->date
+                || $sobrante->groups()->exists()
+                || \Illuminate\Support\Facades\DB::table('course_session_attendances')->where('course_session_id', $sobrante->id)->exists();
+            if ($tieneDatos) {
+                $sinQuitar++;
+            } else {
+                $sobrante->delete();
+            }
+        }
+
+        return $sinQuitar;
     }
 
     // Relación polimórfica para las carreras

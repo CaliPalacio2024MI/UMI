@@ -6,6 +6,21 @@
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
     <title>Iniciar Sesión - Mundo Imperial</title>
     @vite(['resources/css/login.css', 'resources/js/app.js'])
+    {{-- Va aquí (no solo en login.css) para que funcione aunque no esté corriendo npm run dev --}}
+    <style>
+        /* Los logos nunca deben bloquear el botón ni los campos */
+        .logos { pointer-events: none; }
+        .login-right { position: relative; z-index: 2; }
+        @media (max-width: 768px) {
+            html, body { overflow: auto !important; }
+            .login-container { height: auto !important; min-height: 100vh; flex-direction: column; }
+            .login-left { position: relative; flex: none !important; height: 30vh; border-right: none; border-bottom: 3px solid #004080; }
+            .login-left > img { height: 100% !important; }
+            .logos { left: 0; right: 0; bottom: 8px; justify-content: center; gap: 14px !important; }
+            .logos img { width: 70px !important; height: auto !important; }
+            .login-right { flex: none !important; padding: 20px !important; }
+        }
+    </style>
 </head>
 <body>
     <div class="login-container">
@@ -75,7 +90,13 @@
 <script>
     function togglePassword() {
         const input = document.getElementById('password');
-        input.type = input.type === 'password' ? 'text' : 'password';
+        const ver = input.type === 'password';
+        input.type = ver ? 'text' : 'password';
+        // Ojo abierto = oculta; ojo tachado = se está viendo la contraseña
+        const icono = document.querySelector('.toggle-password-icon');
+        if (icono) {
+            icono.src = ver ? @json(asset('images/icons/eye-slash-solid-full-gold.svg')) : @json(asset('images/icons/eye-solid-full-gold.svg'));
+        }
     }
 </script>
 </body>

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Certificado de Finalización</title>
+    <title>Reconocimiento</title>
     <style>
         /* Configuración general de la página y tipografía */
         @page {
@@ -125,8 +125,8 @@
         </div>
 
         {{-- 2. Textos Principales --}}
-        <h1 class="main-title">Certificado de Finalización</h1>
-        <div class="subtitle">Este documento certifica que</div>
+        <h1 class="main-title">Reconocimiento</h1>
+        <div class="subtitle">Se otorga el presente reconocimiento a</div>
 
         {{-- 3. Nombre del Estudiante --}}
         <div class="student-name">

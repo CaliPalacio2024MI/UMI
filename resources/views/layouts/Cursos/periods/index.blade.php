@@ -139,14 +139,12 @@
                                                     onclick="abrirListaParticipantes('{{ $period->id }}', @js($periodoLabel))">
                                                 <i class="fa-solid fa-user-plus"></i>
                                             </button>
-
+                                            
                                             {{-- Botón Eliminar --}}
-                                            <form id="delete-period-form-{{ $period->id }}" action="{{ route('courses.periods.destroy', [$course->id, $period->id]) }}" method="POST">
+                                            <form action="{{ route('courses.periods.destroy', [$course->id, $period->id]) }}" method="POST" onsubmit="return confirm('¿Eliminar este período? Los usuarios asignados perderán acceso.');">
                                                 @csrf
                                                 @method('DELETE')
-                                                {{-- Abre el modal de advertencia (sin confirm del navegador) --}}
-                                                <button type="button" class="btn-delete-session" title="Eliminar"
-                                                        onclick="confirmarEliminarPeriodo('{{ $period->id }}', @js($periodoLabel))">
+                                                <button type="submit" class="btn-delete-session" title="Eliminar">
                                                     <i class="fa-solid fa-delete-left"></i>
                                                 </button>
                                             </form>
@@ -181,6 +179,29 @@
         </div>
     </div>
 </div>
+
+{{-- Modal Asignar Usuarios --}}
+<div id="usersModal" style="display: none; position: fixed; top: 0; right: 0; width: 450px; height: 100vh; background: white; box-shadow: -2px 0 15px rgba(0,0,0,0.3); z-index: 9999; overflow-y: auto;">
+    <div style="padding: 25px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #667eea; padding-bottom: 15px;">
+            <div>
+                <h3 style="margin: 0; color: #333;">👥 Asignar Usuarios</h3>
+                <p style="margin: 5px 0 0 0; font-size: 0.9em; color: #666;" id="periodRange"></p>
+            </div>
+            <button onclick="closeUsersModal()" style="background: none; border: none; font-size: 1.5em; cursor: pointer; color: #999;">✕</button>
+        </div>
+        <div style="margin-bottom: 20px;">
+            <input type="text" id="searchUsers" placeholder="🔍 Buscar usuario..." onkeyup="filterUsers()" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
+        </div>
+        <div id="usersLoading" style="text-align: center; padding: 40px; color: #999;">
+            <div style="font-size: 2em; margin-bottom: 10px;">⏳</div>
+            <div>Cargando usuarios...</div>
+        </div>
+        <div id="usersList" style="display: none;"></div>
+    </div>
+</div>
+
+<div id="modalOverlay" onclick="closeUsersModal()" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100vh; background: rgba(0,0,0,0.5); z-index: 9998;"></div>
 
 <script>
 // Lógica de Edición Rápida (Toggle)
@@ -254,10 +275,9 @@ function toggleEditRow(e, id) {
                         <label for="asisHasta">Fecha fin</label>
                         <input type="date" id="asisHasta" class="umi-gm-input">
                     </div>
-                    <div class="asis-filter">
-                        <label for="asisPeriodo">Período</label>
-                        <select id="asisPeriodo" class="umi-gm-input"></select>
-                    </div>
+                    
+                    {{-- SE ELIMINÓ EL FILTRO DE PERÍODO AQUÍ --}}
+                    
                     @if($puedeDescargarLista)
                         <div class="asis-filter asis-filter-btn">
                             <a id="asisPdf" href="#" class="asis-btn-pdf">
@@ -320,13 +340,13 @@ function toggleEditRow(e, id) {
     let filas = [];
     let universidad = false;
 
-    // Períodos que se cruzan con el rango de fechas elegido
+    // Períodos que se cruzan con el rango de fechas elegido (modificado para quitar el combobox pero mantener la lógica de fechas si se requiere)
     function llenarPeriodos(seleccionado) {
         const desde = $('asisDesde').value, hasta = $('asisHasta').value;
         const lista = periodos.filter((p) => (!desde || p.fin >= desde) && (!hasta || p.inicio <= hasta));
-        $('asisPeriodo').innerHTML = lista.length
-            ? lista.map((p) => `<option value="${p.id}" ${String(p.id) === String(seleccionado) ? 'selected' : ''}>${esc(p.label)}</option>`).join('')
-            : '<option value="">Sin períodos en esas fechas</option>';
+        
+        // Ya no actualizamos el HTML del <select> asisPeriodo porque lo borramos, 
+        // pero seguimos retornando la lista para la lógica interna de fechas.
         return lista;
     }
 
@@ -335,7 +355,7 @@ function toggleEditRow(e, id) {
         const p = periodos.find((x) => String(x.id) === String(periodId));
         $('asisModalPeriodo').textContent = label || (p ? p.label : '');
         $('asisTitulo').textContent = p ? `Período del ${p.label}` : '';
-        llenarPeriodos(periodId);
+        llenarPeriodos(periodId); // Sigue llamándose pero ya no rompe nada
         $('asisBuscar').value = '';
         $('asisLoading').style.display = 'block';
         $('asisError').style.display = 'none';
@@ -397,16 +417,15 @@ function toggleEditRow(e, id) {
 
     $('asisBuscar').addEventListener('input', function () { pintar(this.value.trim().toLowerCase()); });
 
-    $('asisPeriodo').addEventListener('change', function () {
-        const p = periodos.find((x) => String(x.id) === this.value);
-        if (p) abrirListaAsistencia(p.id, p.label);
-    });
+    // Se comentó o eliminó el Listener del asisPeriodo porque ya no existe en el DOM
+    // $('asisPeriodo').addEventListener('change', function () { ... });
 
     // Fecha inicio / fin: deja solo los períodos que caen en ese rango y abre el primero
     ['asisDesde', 'asisHasta'].forEach((id) => $(id).addEventListener('change', function () {
-        const actual = $('asisPeriodo').value;
-        const lista = llenarPeriodos(actual);
-        if (lista.length && !lista.some((p) => String(p.id) === String(actual))) abrirListaAsistencia(lista[0].id, lista[0].label);
+        // En lugar de leer el filtro borrado, pasamos null o mantenemos la funcionalidad básica 
+        // Solo para no romper si el usuario mueve las fechas
+        const lista = llenarPeriodos();
+        if (lista.length) abrirListaAsistencia(lista[0].id, lista[0].label);
     }));
 
     window.cerrarListaAsistencia = function () {

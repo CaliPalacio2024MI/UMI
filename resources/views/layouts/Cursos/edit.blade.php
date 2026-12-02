@@ -127,27 +127,7 @@
         {{-- HÍBRIDO --}}
         <div id="hibrido_section" style="display:none;">
             <div class="form-group">
-                <label for="courses_select">Seleccionar cursos afiliados</label>
-
-                <select id="courses_select"
-                        name="selected_courses[]"
-                        multiple
-                        class="form-control"
-                        style="min-height:150px;">
-
-                    @foreach($courses as $c)
-                        <option value="{{ $c->id }}"
-                                data-hours="{{ $c->hours }}"
-                                {{ in_array($c->id, old('selected_courses', $selectedCourses ?? [])) ? 'selected' : '' }}>
-                            {{ $c->title }} ({{ $c->hours }} hrs) - {{ ucfirst($c->modality) }}
-                        </option>
-                    @endforeach
-
-                </select>
-
-                <small class="text-muted">
-                    Mantén presionada la tecla CTRL para seleccionar múltiples cursos
-                </small>
+                @include('layouts.Cursos.partials.hibrido_cursos', ['hc_selected' => $selectedCourses ?? []])
             </div>
 
             <div class="form-group">
@@ -204,6 +184,9 @@
 
         @endif
 
+        {{-- PRESENCIAL: sesiones, mínimo de sesiones aprobadas y calificación mínima --}}
+        @include('layouts.Cursos.partials.sesiones_config', ['sc_course' => $course])
+
         {{-- IMAGEN Y MATERIAL --}}
         <div class="form-row">
             <div class="form-group">
@@ -241,7 +224,7 @@
         {{-- CERTIFICADO --}}
         <div class="form-group">
             <label class="file-upload-label" for="cert_bg_image">
-                Imagen de Fondo del Certificado
+                Imagen de Fondo del Reconocimiento
             </label>
 
             <input type="file"

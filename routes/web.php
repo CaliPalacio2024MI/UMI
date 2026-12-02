@@ -161,7 +161,8 @@ Route::middleware(['auth'])->group(function () {
     // ¡IMPORTANTE! Definir esto ANTES de las rutas genéricas de cursos
     // para evitar que /cursos/{course} capture /cursos/crear
     // ======================================================================
-    Route::middleware(['role:master,docente'])->group(function () {
+    // Gestión de cursos: master, docente y gerente de capacitación (editar/borrar solo sus cursos, ver CoursePolicy)
+    Route::middleware(['role:master,docente,gerente_capacitacion'])->group(function () {
         // Gestión de Cursos
         Route::get('/cursos/crear', [CourseController::class, 'create'])->name('courses.create'); 
         Route::post('/cursos', [CourseController::class, 'store'])->name('courses.store');
@@ -258,6 +259,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/sessions/{session}/participants-catalog', [CourseSessionController::class, 'participantsCatalog'])->name('sessions.participants.catalog');
         // Lista de asistencia del horario (ventana del botón gris en Horarios)
         Route::get('/sessions/{session}/asistencia', [CourseSessionController::class, 'sessionAttendance'])->name('sessions.attendance.list');
+        Route::post('/sessions/{session}/calificaciones', [CourseSessionController::class, 'saveGrades'])->name('sessions.grades.store');
         // Panel lateral "Asignar Usuarios" (botón verde de Horarios)
         Route::get('/sessions/{session}/usuarios', [CourseSessionController::class, 'sessionUsers'])->name('sessions.users');
         Route::post('/sessions/{session}/usuarios/toggle', [CourseSessionController::class, 'toggleSessionUser'])->name('sessions.users.toggle');
@@ -275,17 +277,30 @@ Route::middleware(['auth'])->group(function () {
     // ===============================
     // HORARIOS (SESIONES PRESENCIALES)
     // ===============================
-    Route::get('/cursos/{course}/horarios', [\App\Http\Controllers\Cursos\CourseSessionController::class, 'index'])->name('courses.sessions.index');
-    Route::post('/cursos/{course}/horarios', [\App\Http\Controllers\Cursos\CourseSessionController::class, 'store'])->name('courses.sessions.store');
-    Route::delete('/courses/{course}/sessions/{session}',[CourseSessionController::class, 'destroy'])->name('courses.sessions.destroy');
-    Route::patch('/cursos/{course}/horarios/{session}/toggle',[\App\Http\Controllers\Cursos\CourseSessionController::class, 'toggle'])->name('courses.sessions.toggle');
-    Route::put('/cursos/{course}/horarios/{session}',[\App\Http\Controllers\Cursos\CourseSessionController::class, 'update'])->name('courses.sessions.update');
-    Route::post('/sessions/{session}/attendance/qr', [CourseSessionController::class, 'storeQrAttendance'])->name('sessions.attendance.qr');
+    // Estadísticas generales de cursos + Excel (reunión 1 dic). Van antes de /cursos/{course}.
+    Route::middleware(['role:master,docente,gerente_capacitacion,gerente_th'])->group(function () {
+        Route::get('/cursos/estadisticas', [\App\Http\Controllers\Cursos\EstadisticasCursosController::class, 'index'])->name('courses.estadisticas');
+        Route::get('/cursos/estadisticas/excel', [\App\Http\Controllers\Cursos\EstadisticasCursosController::class, 'excel'])->name('courses.estadisticas.excel');
+    });
+
+    // Horarios: verlos (incluye gerente de TH, que solo consulta) y administrarlos. El anfitrión/alumno no entra.
+    Route::get('/cursos/{course}/horarios', [\App\Http\Controllers\Cursos\CourseSessionController::class, 'index'])->name('courses.sessions.index')->middleware(['role:master,docente,gerente_capacitacion,gerente_th']);
+    Route::middleware(['role:master,docente,gerente_capacitacion'])->group(function () {
+        Route::post('/cursos/{course}/horarios', [\App\Http\Controllers\Cursos\CourseSessionController::class, 'store'])->name('courses.sessions.store');
+        Route::delete('/courses/{course}/sessions/{session}',[CourseSessionController::class, 'destroy'])->name('courses.sessions.destroy');
+        Route::patch('/cursos/{course}/horarios/{session}/toggle',[\App\Http\Controllers\Cursos\CourseSessionController::class, 'toggle'])->name('courses.sessions.toggle');
+        Route::put('/cursos/{course}/horarios/{session}',[\App\Http\Controllers\Cursos\CourseSessionController::class, 'update'])->name('courses.sessions.update');
+        Route::post('/sessions/{session}/attendance/qr', [CourseSessionController::class, 'storeQrAttendance'])->name('sessions.attendance.qr');
+    });
+    // Estadísticas del curso híbrido (en lugar de Horarios)
+    Route::get('/cursos/{course}/estadisticas', [\App\Http\Controllers\Cursos\HibridoEstadisticasController::class, 'index'])->name('courses.stats')->middleware(['role:master,docente,gerente_capacitacion,gerente_th']);
     // --- Módulo: Cursos (Vista y Realización - Alumnos y General) ---
     // Estas rutas atrapan {course}, por eso van AL FINAL de la sección de cursos
     Route::get('/cursos', [CourseController::class, 'index'])->name('Cursos.index');
     Route::get('/cursos/{course}', [CourseController::class, 'show'])->name('course.show');
     Route::get('/cursos/{course}/certificado', [CourseController::class, 'showCertificate'])->name('courses.certificate');
+    // Certificado de un participante (lo descarga el encargado desde la lista de asistencia)
+    Route::get('/cursos/{course}/certificado/{user}', [CourseController::class, 'certificadoParticipante'])->name('courses.certificate.user');
     Route::get('/mis-certificados', [CourseController::class, 'myCertificates'])->name('courses.certificates.index');
     // Guardar progreso
     Route::post('/cursos/{course}/save-progress', [CourseController::class, 'saveProgress'])->name('courses.saveProgress');
@@ -579,4 +594,84 @@ Route::middleware(['auth'])->group(function () {
 
             Route::get('/external-data', [ExternalDataController::class, 'index'])
     ->name('external.data');
+
+    // ==========================================================================
+// 5. SÍNTESIS DE VOZ CLONADA (ELEVENLABS - TOBI Y MELY)
+// ==========================================================================
+// Reemplaza ÚNICAMENTE el bloque actual que inicia en:
+// Route::middleware(['auth'])->post('/tts/elevenlabs'...
+// y termina en: })->name('tts.elevenlabs');
+
+Route::middleware(['auth'])->post('/tts/elevenlabs', function (\Illuminate\Http\Request $request) {
+    $validated = $request->validate([
+        'text' => 'required|string|max:5000',
+        'voice' => 'nullable|string|in:toby,meli,male,female',
+        // Compatibilidad con versiones anteriores que enviaban character = 0/1.
+        'character' => 'nullable|integer|in:0,1',
+    ]);
+
+    $text = trim($validated['text']);
+    $voice = $validated['voice'] ?? (((int) ($validated['character'] ?? 0)) === 1 ? 'meli' : 'toby');
+
+    $apiKey = env('ELEVENLABS_API_KEY');
+    $voiceIds = [
+        'toby' => env('ELEVENLABS_VOICE_TOBI'),
+        'meli' => env('ELEVENLABS_VOICE_MELY'),
+        'male' => env('ELEVENLABS_VOICE_BRIAN'),
+        'female' => env('ELEVENLABS_VOICE_VERONICA'),
+    ];
+    $voiceId = $voiceIds[$voice] ?? null;
+
+    if ($text === '') {
+        return response()->json(['fallback' => true, 'reason' => 'No se recibió texto.']);
+    }
+
+    if (!$apiKey || !$voiceId) {
+        return response()->json([
+            'fallback' => true,
+            'reason' => 'Falta la API Key activa o el Voice ID para la voz seleccionada.',
+        ]);
+    }
+
+    // Caché independiente para cada voz y texto.
+    $hash = md5($voiceId . '|' . $text);
+    $filePath = "tts_cache/{$hash}.mp3";
+
+    if (\Illuminate\Support\Facades\Storage::disk('public')->exists($filePath)) {
+        return response()->json(['url' => asset('storage/' . $filePath)]);
+    }
+
+    try {
+        $response = \Illuminate\Support\Facades\Http::withoutVerifying()->withHeaders([
+            'xi-api-key' => $apiKey,
+            'Accept' => 'audio/mpeg',
+        ])->timeout(35)->post("https://api.elevenlabs.io/v1/text-to-speech/{$voiceId}", [
+            'text' => mb_substr($text, 0, 2500),
+            'model_id' => 'eleven_multilingual_v2',
+            'voice_settings' => [
+                'stability' => 0.50,
+                'similarity_boost' => 0.80,
+            ],
+        ]);
+
+        if ($response->successful()) {
+            \Illuminate\Support\Facades\Storage::disk('public')->put($filePath, $response->body());
+            return response()->json(['url' => asset('storage/' . $filePath)]);
+        }
+
+        \Log::error('Error ElevenLabs:', [
+            'voice' => $voice,
+            'status' => $response->status(),
+            'body' => $response->body(),
+        ]);
+
+        return response()->json([
+            'fallback' => true,
+            'reason' => 'ElevenLabs no pudo generar el audio. Revisa licencia, cuota y Voice ID.',
+        ]);
+    } catch (\Throwable $e) {
+        \Log::error('Excepción ElevenLabs: ' . $e->getMessage());
+        return response()->json(['fallback' => true, 'reason' => 'No fue posible conectar con ElevenLabs.']);
+    }
+})->name('tts.elevenlabs');
 

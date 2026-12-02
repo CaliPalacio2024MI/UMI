@@ -105,7 +105,30 @@
     .period-table-actions { display:flex; gap:10px; flex-wrap:wrap; }
     .period-table-actions .btn-presencial-action { text-decoration:none; }
 </style>
-<div class="course-layout">
+@php
+    // Salir: si se entró desde un curso híbrido que contiene este curso, regresa a ese híbrido
+    $urlSalir = route('Cursos.index');
+    $hibridoOrigen = request()->integer('hibrido');
+    if ($hibridoOrigen && $course->parentHybridCourses()->where('courses.id', $hibridoOrigen)->exists()) {
+        $urlSalir = route('course.show', array_filter(['course' => $hibridoOrigen, 'desde' => request('desde') === 'reconocimientos' ? 'reconocimientos' : null]));
+    } elseif (request('desde') === 'reconocimientos') {
+        // Si llegó desde "Mis Reconocimientos", Salir lo regresa ahí.
+        $urlSalir = route('courses.certificates.index');
+    }
+@endphp
+@php
+    // ¿Quién está viendo? El encargado (gestiona) ve las listas; el anfitrión/alumno ve su propio avance.
+    $usuarioVista = auth()->user();
+    $puedeGestionar = $usuarioVista && (
+        $usuarioVista->can('update', $course)
+        || $usuarioVista->hasAnyActiveRole(['master', 'gerente_th'])
+        || ($usuarioVista->hasActiveRole('gerente_capacitacion') && (int) $course->instructor_id === (int) $usuarioVista->id)
+    );
+    $miEstado = (! $puedeGestionar && $usuarioVista && in_array($course->modality, ['presencial', 'hibrida'], true))
+        ? \App\Services\Certificados::estado($course, $usuarioVista)
+        : null;
+@endphp
+<div class="course-layout {{ $course->modality === 'hibrida' || ($course->modality === 'presencial' && ! $puedeGestionar) ? 'is-hybrid' : '' }}">
 
     {{-- ===== MENU ===== --}}
 
@@ -185,59 +208,32 @@
     </div>
 @endif
 
-{{-- VIRTUAL: períodos del curso (solo quien gestiona cursos), igual que los horarios en presencial --}}
-@if($course->modality === 'virtual' && ($canManageAttendance ?? false))
-    <div class="course-sessions-box period-box">
-        <div class="hybrid-courses-title">Períodos</div>
-        @forelse($periodLists as $pid => $pl)
-            @php
-                $pp = $pl['period'];
-                $hoy = \Carbon\Carbon::today();
-                $estadoPeriodo = $hoy->lt($pp->start_date) ? 'No iniciado' : ($hoy->gt($pp->end_date) ? 'Finalizado' : 'Activo');
-            @endphp
-            <div class="course-session-item period-item" data-period-id="{{ $pid }}" onclick="mostrarPeriodo('{{ $pid }}')">
-                <div class="course-session-info">
-                    <div class="course-session-date">📅 {{ $pp->start_date->format('d/m/Y') }} - {{ $pp->end_date->format('d/m/Y') }}</div>
-                    <div class="course-session-time">👥 {{ $pl['total'] }} inscrito(s)</div>
-                </div>
-                <span class="session-status {{ $estadoPeriodo === 'Activo' ? 'active' : 'inactive' }}">{{ $estadoPeriodo }}</span>
-            </div>
-        @empty
-            <div class="course-empty-note">
-                Este curso aún no tiene períodos registrados.
-                <a href="{{ route('courses.periods.index', $course) }}">Registrar períodos</a>
-            </div>
-        @endforelse
-    </div>
-@endif
 
-{{-- HÍBRIDO: cursos que lo conforman --}}
+{{-- HÍBRIDO: resumen (los cursos se ven como tarjetas a la derecha) --}}
 @if($course->modality === 'hibrida')
     <div class="hybrid-courses-box">
-        <div class="hybrid-courses-title">Cursos que lo conforman</div>
-        @forelse(($hybridCourses ?? collect()) as $hc)
-            @php
-                $hcIcon = ['virtual' => 'fa-solid fa-computer', 'presencial' => 'fa-solid fa-user'][$hc->modality] ?? 'fa-solid fa-book';
-            @endphp
-            <a href="{{ route('course.show', $hc) }}" class="hybrid-course-link">
-                <i class="{{ $hcIcon }}"></i>
-                {{ $hc->title }}
-            </a>
-        @empty
-            <div class="course-empty-note">No hay cursos afiliados.</div>
-        @endforelse
+        <div class="hybrid-courses-title">Curso híbrido</div>
+        <div class="hy-side-row"><i class="fa-solid fa-layer-group"></i> {{ ($hybridCourses ?? collect())->count() }} curso(s)</div>
+        @if(!is_null($course->virtual_percentage) || !is_null($course->presencial_percentage))
+            <div class="hy-side-row"><i class="fa-solid fa-computer"></i> Virtual {{ (int) $course->virtual_percentage }}%</div>
+            <div class="hy-side-row"><i class="fa-solid fa-user"></i> Presencial {{ (int) $course->presencial_percentage }}%</div>
+        @endif
     </div>
 @endif
 
-@if(in_array($course->modality, ['presencial', 'hibrida']))
+@if($course->modality === 'presencial')
 
     <div class="course-sessions-box">
 
-        @if($course->modality === 'hibrida')
-            <div class="hybrid-courses-title">Horarios</div>
-        @endif
+        @php
+            // Solo las sesiones/horarios que ya tienen fecha y hora (las sesiones nuevas se crean vacías)
+            $sesionesVisibles = $course->sessions
+                ->filter(fn ($s) => $s->tieneHorario())
+                ->sortBy(fn ($s) => [is_null($s->session_number) ? 1 : 0, $s->session_number ?? 0, $s->date, $s->start_time])
+                ->values();
+        @endphp
 
-        @if($course->sessions->isEmpty())
+        @if($sesionesVisibles->isEmpty())
             <div class="course-empty-note">
                 Este curso aún no tiene horarios registrados.
                 @can('update', $course)
@@ -246,20 +242,24 @@
             </div>
         @endif
 
-        @foreach($course->sessions as $session)
+        @foreach($sesionesVisibles as $session)
 
             <div class="course-session-item" data-session-id="{{ $session->id }}"
+                 @if(! $puedeGestionar) style="cursor:default;" @else
                  onclick="showSessionTable(
                     '{{ $session->id }}',
                     '{{ $session->date }}',
                     '{{ $session->start_time }}',
                     '{{ $session->end_time }}',
                     '{{ $session->attendance_enabled ? 1 : 0 }}'
-                    )">
+                    )" @endif>
 
                 <div class="course-session-info">
 
                     <div class="course-session-date">
+                        @if($session->esSesion())
+                            <strong>Sesión {{ $session->session_number }}</strong> ·
+                        @endif
                         📅 {{ \Carbon\Carbon::parse($session->date)->format('d/m/Y') }}
                     </div>
 
@@ -305,8 +305,249 @@
 
 {{-- ===== VIEWER ===== --}}
 <main class="course-viewer">
-    @if(in_array($course->modality, ['presencial', 'hibrida']))
-<div class="course-controls presencial-actions" style="width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 12px;">
+    {{-- HÍBRIDO: tarjetas de los cursos que lo conforman (acceso directo a cada curso) --}}
+    @if($course->modality === 'hibrida')
+    <div class="course-controls presencial-actions" style="width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 12px;">
+        <h2 class="hy-heading" style="margin:0;">{{ $course->title }}</h2>
+        <button type="button" class="btn-presencial-action btn-presencial-exit" style="margin-left: auto;"
+                onclick="window.location.href='{{ $urlSalir }}'">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            Salir
+        </button>
+    </div>
+
+    <div class="hy-wrap">
+        @if($miEstado)
+            @if($miEstado['aprobado'])
+                <div class="hy-cert">
+                    <i class="fa-solid fa-award"></i>
+                    <div><strong>¡Aprobaste el curso híbrido!</strong></div>
+                </div>
+            @elseif($miEstado['reprobado'] ?? false)
+                <div class="mi-av-cert mi-av-reprobado">
+                    <div class="mi-av-cert-ico"><i class="fa-solid fa-circle-xmark"></i></div>
+                    <div class="mi-av-cert-txt">
+                        <strong>Reprobaste el curso</strong>
+                        <span>Si necesitas una prórroga, contacta a tu gerente de capacitación.</span>
+                    </div>
+                </div>
+            @else
+                <div class="hy-prog">
+                    <span><strong>Tu avance:</strong> {{ $miEstado['detalle'] ? $miEstado['detalle'] . ' · ' : '' }}{{ $miEstado['progreso'] }}%</span>
+                    <div class="hy-prog-bar"><div style="width:{{ $miEstado['progreso'] }}%"></div></div>
+                    <small>Al aprobar todos los cursos obtienes tu reconocimiento.</small>
+                </div>
+            @endif
+        @endif
+        <p class="hy-sub">Cursos que lo conforman</p>
+        <div class="hy-grid">
+            @forelse(($hybridCourses ?? collect()) as $hc)
+                <a href="{{ route('course.show', array_filter(['course' => $hc, 'hibrido' => $course->id, 'desde' => request('desde') === 'reconocimientos' ? 'reconocimientos' : null])) }}" class="hy-card">
+                    <div class="hy-img">
+                        <img src="{{ $hc->image ? asset('storage/' . $hc->image) : asset('images/curso-default.jpg') }}"
+                             onerror="this.onerror=null; this.src='{{ asset('images/curso-default.jpg') }}';" alt="">
+                        <span class="hy-badge">
+                            <i class="{{ $hc->modality === 'presencial' ? 'fa-solid fa-user' : 'fa-solid fa-computer' }}"></i>
+                            {{ ucfirst($hc->modality) }}
+                        </span>
+                    </div>
+                    <div class="hy-info">
+                        <h3 class="hy-title">{{ $hc->title }}</h3>
+                        @if($hc->description)
+                            <p class="hy-desc">{{ $hc->description }}</p>
+                        @endif
+                        <div class="hy-meta">
+                            <span><i class="fa-regular fa-clock"></i> {{ (int) $hc->hours }} h
+                                @if($miEstado && ($miEstado['cursos']->firstWhere('curso.id', $hc->id)['aprobado'] ?? false))
+                                    <span class="hy-ok"><i class="fa-solid fa-circle-check"></i> Aprobado</span>
+                                @elseif($miEstado && ($miEstado['cursos']->firstWhere('curso.id', $hc->id)['reprobado'] ?? false))
+                                    <span class="hy-ok" style="color:#b91c1c;"><i class="fa-solid fa-circle-xmark"></i> Reprobado</span>
+                                @endif
+                            </span>
+                            <span class="hy-go">Entrar <i class="fa-solid fa-arrow-right"></i></span>
+                        </div>
+                    </div>
+                </a>
+            @empty
+                <div class="course-empty-note">No hay cursos afiliados.</div>
+            @endforelse
+        </div>
+    </div>
+
+    <style>
+        .hy-side-row { display:flex; align-items:center; gap:8px; padding:6px 2px; color:#334155; font-size:.92rem; }
+        .hy-side-row i { width:18px; color:#2f4b7c; }
+        .hy-wrap { padding: 18px 4px; }
+        .hy-sub { margin:0 0 16px; color:#64748b; font-weight:600; }
+        .hy-cert { display:flex; align-items:center; gap:14px; flex-wrap:wrap; background:#dcfce7; border:1px solid #86efac; border-radius:12px; padding:14px 18px; margin-bottom:18px; color:#166534; }
+        .hy-cert > i { font-size:1.6rem; color:#16a34a; }
+        .hy-cert > div { display:flex; flex-direction:column; gap:2px; flex:1; min-width:220px; }
+        .hy-cert a { color:#166534; font-weight:700; }
+        .hy-cert-btn { display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border-radius:10px; background:#2f4b7c; color:#fff !important; text-decoration:none; }
+        .hy-prog { background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:12px 16px; margin-bottom:18px; display:flex; flex-direction:column; gap:6px; color:#334155; }
+        .hy-prog small { color:#64748b; }
+        .hy-prog-bar { height:6px; background:#edf2f7; border-radius:99px; overflow:hidden; }
+        .hy-prog-bar > div { height:100%; background:#2f4b7c; }
+        .hy-ok { margin-left:8px; color:#16a34a; font-weight:700; }
+        /* Híbrido: sin menú lateral, las tarjetas ocupan todo el ancho */
+        .course-layout.is-hybrid .course-menu { display:none; }
+        .course-layout.is-hybrid .course-viewer { flex:1; width:100%; max-width:none; }
+        .hy-heading { font-size:1.25rem; font-weight:800; color:#1e293b; margin:0 0 16px; }
+        .hy-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:22px; }
+        .hy-card { background:#fff; border-radius:18px; box-shadow:0 8px 30px rgba(0,0,0,.08); overflow:hidden; display:flex; flex-direction:column; text-decoration:none; color:inherit; transition:.3s ease; }
+        .hy-card:hover { transform:translateY(-6px); box-shadow:0 18px 45px rgba(0,0,0,.16); }
+        .hy-img { position:relative; }
+        .hy-img img { width:100%; height:170px; object-fit:cover; display:block; }
+        .hy-badge { position:absolute; top:12px; left:12px; background:rgba(13,34,64,.85); color:#fff; font-size:.78rem; font-weight:700; padding:4px 10px; border-radius:99px; display:inline-flex; align-items:center; gap:6px; }
+        .hy-info { padding:16px 18px; display:flex; flex-direction:column; gap:8px; flex:1; }
+        .hy-title { font-size:1.08rem; font-weight:700; color:#111827; margin:0; }
+        .hy-desc { font-size:.88rem; color:#64748b; margin:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+        .hy-meta { margin-top:auto; display:flex; justify-content:space-between; align-items:center; font-size:.85rem; color:#64748b; padding-top:6px; }
+        .hy-go { color:#2f4b7c; font-weight:700; }
+    </style>
+    @endif
+
+    @if($course->modality === 'presencial' && ! $puedeGestionar)
+    {{-- ===== VISTA DEL ANFITRIÓN / ALUMNO: su propio avance y su certificado ===== --}}
+    @php
+        $reglasMias = \App\Services\PresencialProgreso::reglas($course);
+        $rfcMio = strtoupper(trim((string) ($usuarioVista->RFC ?? $usuarioVista->rfc ?? '')));
+        $misAsis = $rfcMio === '' ? collect() : \Illuminate\Support\Facades\DB::table('course_session_attendances')
+            ->whereIn('course_session_id', $course->sessions->pluck('id'))
+            ->whereRaw('UPPER(TRIM(rfc)) = ?', [$rfcMio])
+            ->get()->keyBy('course_session_id');
+        $sesMias = $course->sessions->filter(fn ($s) => $s->tieneHorario())
+            ->sortBy(fn ($s) => [is_null($s->session_number) ? 1 : 0, $s->session_number ?? 0, $s->date, $s->start_time])->values();
+    @endphp
+    <div class="course-controls presencial-actions" style="width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 12px;">
+        <h2 class="mi-av-titulo">Mi avance</h2>
+        <button type="button" class="btn-presencial-action btn-presencial-exit" style="margin-left: auto;"
+                onclick="window.location.href='{{ $urlSalir }}'">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            Salir
+        </button>
+    </div>
+
+    <style>
+        /* Anfitrión: sin la columna de sesiones, su avance ocupa todo el ancho */
+        .course-layout.is-hybrid .course-menu { display:none; }
+        .course-layout.is-hybrid .course-viewer { flex:1; width:100%; max-width:none; }
+    </style>
+    <div class="mi-av">
+        @if($miEstado['aprobado'])
+            <div class="mi-av-cert">
+                <div class="mi-av-cert-ico"><i class="fa-solid fa-award"></i></div>
+                <div class="mi-av-cert-txt">
+                    <strong>¡Aprobaste el curso!</strong>
+                </div>
+            </div>
+        @elseif($miEstado['reprobado'] ?? false)
+            <div class="mi-av-cert mi-av-reprobado">
+                <div class="mi-av-cert-ico"><i class="fa-solid fa-circle-xmark"></i></div>
+                <div class="mi-av-cert-txt">
+                    <strong>Reprobaste el curso</strong>
+                    <span>Si necesitas una prórroga, contacta a tu gerente de capacitación.</span>
+                </div>
+            </div>
+        @endif
+
+        <div class="mi-av-resumen">
+            <div>
+                <span class="mi-av-label">Progreso</span>
+                <strong>{{ $miEstado['detalle'] ? $miEstado['detalle'] . ' · ' : '' }}{{ $miEstado['progreso'] }}%</strong>
+                <div class="mi-av-bar"><div style="width:{{ $miEstado['progreso'] }}%"></div></div>
+            </div>
+            <div>
+                <span class="mi-av-label">Estado</span>
+                @if($miEstado['reprobado'] ?? false)
+                    <span class="mi-av-estado is-mal">Reprobado</span>
+                @else
+                    <span class="mi-av-estado {{ $miEstado['aprobado'] ? 'is-ok' : ($miEstado['estado'] === 'En progreso' ? 'is-prog' : 'is-ini') }}">{{ $miEstado['estado'] }}</span>
+                @endif
+            </div>
+            <div class="mi-av-reglas">
+                <span class="mi-av-chip">Aprueba con {{ $reglasMias['min_sesiones'] }} de {{ $reglasMias['total'] }} sesiones</span>
+                @if(! is_null($reglasMias['min_calif']))
+                    <span class="mi-av-chip">Mínimo {{ $reglasMias['min_calif'] }} por sesión</span>
+                @endif
+            </div>
+        </div>
+
+        <table class="mi-av-tabla">
+            <thead>
+                <tr><th>Sesión</th><th>Fecha</th><th>Horario</th><th class="c">Asistencia</th><th class="c">Calificación</th></tr>
+            </thead>
+            <tbody>
+                @forelse($sesMias as $ses)
+                    @php $a = $misAsis[$ses->id] ?? null; @endphp
+                    <tr>
+                        <td class="mi-av-ses">{{ $ses->esSesion() ? 'Sesión ' . $ses->session_number : 'Sesión' }}</td>
+                        <td data-label="Fecha">{{ \Carbon\Carbon::parse($ses->date)->format('d/m/Y') }}</td>
+                        <td data-label="Horario">{{ \Carbon\Carbon::parse($ses->start_time)->format('H:i') }} - {{ \Carbon\Carbon::parse($ses->end_time)->format('H:i') }}</td>
+                        <td class="c" data-label="Asistencia">
+                            @if($a)
+                                <span class="mi-av-estado is-ok">Asistió</span>
+                            @else
+                                <span class="mi-av-estado is-ini">Pendiente</span>
+                            @endif
+                        </td>
+                        <td class="c" data-label="Calificación">{{ $a && ! is_null($a->grade) ? rtrim(rtrim(number_format((float) $a->grade, 1), '0'), '.') : '—' }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="5" class="c" style="color:#94a3b8; padding:24px;">Aún no hay sesiones con fecha.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+
+    <style>
+        .mi-av-titulo { margin:0; font-size:1.25rem; font-weight:800; color:#1e293b; }
+        .mi-av { padding:16px 4px; display:flex; flex-direction:column; gap:16px; }
+        .mi-av-cert { display:flex; align-items:center; gap:14px; flex-wrap:wrap; background:#dcfce7; border:1px solid #86efac; border-radius:12px; padding:14px 18px; }
+        .mi-av-cert-ico { width:44px; height:44px; border-radius:50%; background:#16a34a; color:#fff; display:grid; place-items:center; font-size:1.2rem; }
+        .mi-av-cert-txt { display:flex; flex-direction:column; gap:2px; color:#166534; flex:1; min-width:220px; }
+        .mi-av-cert-txt a { color:#166534; font-weight:700; }
+        .mi-av-reprobado { background:#fee2e2; border-color:#fca5a5; }
+        .mi-av-reprobado .mi-av-cert-ico { background:#dc2626; }
+        .mi-av-reprobado .mi-av-cert-txt { color:#991b1b; }
+        .mi-av-estado.is-mal { background:#fee2e2; color:#b91c1c; }
+        .mi-av-btn { display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border-radius:10px; background:#2f4b7c; color:#fff !important; font-weight:700; text-decoration:none; }
+        .mi-av-btn:hover { background:#0d2240; }
+        .mi-av-resumen { display:flex; flex-wrap:wrap; gap:18px 30px; align-items:center; background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:14px 18px; }
+        .mi-av-resumen > div { display:flex; flex-direction:column; gap:4px; min-width:180px; }
+        .mi-av-label { font-size:.8rem; color:#64748b; font-weight:600; }
+        .mi-av-bar { height:6px; background:#edf2f7; border-radius:99px; overflow:hidden; }
+        .mi-av-bar > div { height:100%; background:#2f4b7c; }
+        .mi-av-reglas { flex-direction:row !important; flex-wrap:wrap; gap:8px !important; margin-left:auto; }
+        .mi-av-chip { background:#eef2f8; color:#223f70; border-radius:99px; padding:4px 12px; font-size:.8rem; font-weight:600; }
+        .mi-av-estado { display:inline-block; width:max-content; padding:2px 10px; border-radius:99px; font-size:.78rem; font-weight:700; }
+        .mi-av-estado.is-ok { background:#dcfce7; color:#166534; }
+        .mi-av-estado.is-prog { background:#fef3c7; color:#92400e; }
+        .mi-av-estado.is-ini { background:#f1f5f9; color:#64748b; }
+        .mi-av-tabla { width:100%; border-collapse:collapse; background:#fff; border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; font-size:.92rem; }
+        .mi-av-tabla th { background:#2f4b7c; color:#fff; padding:10px 12px; text-align:left; font-weight:600; }
+        .mi-av-tabla td { padding:10px 12px; border-top:1px solid #eef2f7; text-align:left; }
+        .mi-av-tabla .c { text-align:center !important; }
+        /* Celular: cada sesión como tarjeta y el resumen en columna */
+        @media (max-width: 700px) {
+            .mi-av { padding:12px 0; gap:12px; }
+            .mi-av-cert { padding:12px 14px; }
+            .mi-av-cert-txt { min-width:0; }
+            .mi-av-resumen > div { min-width:0; flex:1 1 140px; }
+            .mi-av-reglas { margin-left:0; }
+            .mi-av-tabla thead { display:none; }
+            .mi-av-tabla, .mi-av-tabla tbody, .mi-av-tabla tr, .mi-av-tabla td { display:block; width:100%; box-sizing:border-box; }
+            .mi-av-tabla tbody tr { padding:10px 14px; border-top:1px solid #e2e8f0; }
+            .mi-av-tabla tbody tr:first-child { border-top:0; }
+            .mi-av-tabla td { border:0; padding:3px 0; }
+            .mi-av-tabla td.mi-av-ses { font-weight:700; color:#1e293b; }
+            .mi-av-tabla td[data-label] { display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:right !important; }
+            .mi-av-tabla td[data-label]::before { content:attr(data-label); color:#64748b; font-size:.8rem; font-weight:600; }
+        }
+    </style>
+
+    @elseif($course->modality === 'presencial')
+<div class="course-controls presencial-actions\" style="width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 12px;">
 
     <a id="btn-download-session-pdf"
        href="#"
@@ -328,7 +569,7 @@
     <button type="button"
             class="btn-presencial-action btn-presencial-exit"
             style="margin-left: auto;"
-            onclick="window.location.href='{{ route('Cursos.index') }}'">
+            onclick="window.location.href='{{ $urlSalir }}'">
         <i class="fa-solid fa-right-from-bracket"></i>
         Salir
     </button>
@@ -342,7 +583,7 @@
 
     </div>
 
-    @foreach($course->sessions as $session)
+    @foreach($course->sessions->filter(fn ($s) => $s->tieneHorario()) as $session)
 
         @php
             $group = $session->groups->first();
@@ -471,17 +712,19 @@
 
 @endif
 
-    {{-- ===== CONTROLES SOLO VIRTUAL ===== --}}
-   @if($course->modality === 'virtual')
+{{-- ===== CONTROLES SOLO VIRTUAL ===== --}}
+    @if($course->modality === 'virtual')
     <div class="course-controls">
 
         <button id="btnPrev">⏮<br>Anterior</button>
         <button id="btnAutoplay">▶️<br>Autoplay</button>
         <button id="btnNext">⏭<br>Siguiente</button>
 
+        {{-- La selección de instructor y voz ahora se configura por tema/subtema. --}}
+
         <div class="right-controls">
 
-            @if(isset($periods) && $periods->count() > 0)
+            @if(isset($periods) && $periods->count() > 0 && auth()->user()?->hasAnyActiveRole(['master', 'docente', 'gerente_capacitacion']))
                 <button class="btn-guide"
                     onclick="window.location.href='{{ route('courses.periods.attendance', [$course, $periods->first()]) }}'">
                     📊 Asistencia
@@ -500,14 +743,14 @@
 
             {{-- Salir: mismo botón que en presencial e híbrido --}}
             <button type="button" class="btn-presencial-action btn-presencial-exit"
-                    onclick="window.location.href='{{ route('Cursos.index') }}'">
+                    onclick="window.location.href='{{ $urlSalir }}'">
                 <i class="fa-solid fa-right-from-bracket"></i>
                 Salir
             </button>
 
         </div>
     </div>
-@endif
+    @endif
 
 
     {{-- VIRTUAL: lista de participantes del período elegido (igual que la de presencial) --}}
@@ -571,30 +814,39 @@
 
         @foreach ($course->topics as $topic)
             <section class="content-panel" id="content-topic-{{ $topic->id }}"
+                     data-instructor="{{ $topic->instructor ?? '' }}"
+                     data-voice="{{ $topic->voice ?? '' }}"
+                     data-instructors='@json(\App\Support\NarrationSelection::fromModel($topic)['instructors'])'
+                     data-voices='@json(\App\Support\NarrationSelection::fromModel($topic)['voices'])'
                      data-show-turtle="{{ $topic->show_turtle ? '1' : '0' }}"
-                     data-turtle-voice="{{ $topic->turtle_voice ?? '0' }}"
+                     data-turtle-voice="{{ $topic->turtle_voice ?? '2' }}"
                      @if($topic->video_segments) data-video-segments='@json($topic->video_segments)' @endif>
-                @if($topic->show_title)
-                    <h2>{{ $topic->title }}</h2>
-                @endif
-                <p>{{ $topic->description }}</p>
+                <div class="content-panel-heading-row">
+                    <div class="content-panel-heading-copy">
+                        @if($topic->show_title)
+                            <h2>{{ $topic->title }}</h2>
+                        @endif
+                        <p>{{ $topic->description }}</p>
+                    </div>
+                    @if ($topic->file_path && Str::endsWith($topic->file_path, '.pdf'))
+                        <div class="exam-navigation pdf-heading-navigation">
+                            <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="topic-{{ $topic->id }}" data-action="prev" disabled>
+                                ⬅ Anterior
+                            </button>
+                            <span class="question-counter">
+                                Página <span class="pdf-current-page" data-pdf-id="topic-{{ $topic->id }}">1</span> de <span class="pdf-total-pages" data-pdf-id="topic-{{ $topic->id }}">...</span>
+                            </span>
+                            <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="topic-{{ $topic->id }}" data-action="next">
+                                Siguiente ➡
+                            </button>
+                        </div>
+                    @endif
+                </div>
 
                 @if ($topic->file_path)
                     @if (Str::endsWith($topic->file_path, '.pdf'))
                         {{-- VISOR PDF CON NAVEGACIÓN --}}
                         <div class="file-viewer">
-                            <div class="exam-navigation" style="margin-bottom: 15px;">
-                                <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="topic-{{ $topic->id }}" data-action="prev" disabled>
-                                    ⬅ Anterior
-                                </button>
-                                <span class="question-counter">
-                                    Página <span class="pdf-current-page" data-pdf-id="topic-{{ $topic->id }}">1</span> de <span class="pdf-total-pages" data-pdf-id="topic-{{ $topic->id }}">...</span>
-                                </span>
-                                <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="topic-{{ $topic->id }}" data-action="next">
-                                    Siguiente ➡
-                                </button>
-                            </div>
-
                             <div style="overflow: auto; max-height: 800px; border: 1px solid #ddd; background: #f5f5f5;">
                                 <canvas id="pdf-canvas-topic-{{ $topic->id }}"
 
@@ -614,31 +866,39 @@
 
             @foreach ($topic->subtopics as $subtopic)
                 <section class="content-panel" id="content-subtopic-{{ $subtopic->id }}"
+                         data-instructor="{{ $subtopic->instructor ?? '' }}"
+                         data-voice="{{ $subtopic->voice ?? '' }}"
+                         data-instructors='@json(\App\Support\NarrationSelection::fromModel($subtopic)['instructors'])'
+                         data-voices='@json(\App\Support\NarrationSelection::fromModel($subtopic)['voices'])'
                          data-show-turtle="{{ $subtopic->show_turtle ? '1' : '0' }}"
-                         data-turtle-voice="{{ $subtopic->turtle_voice ?? '0' }}">
-                         @if($subtopic->video_segments)
-             data-video-segments='@json($subtopic->video_segments)'
-         @endif
-                    @if($subtopic->show_title)
-                        <h2>{{ $subtopic->title }}</h2>
-                    @endif
-                    <p>{{ $subtopic->description }}</p>
+                         data-turtle-voice="{{ $subtopic->turtle_voice ?? '2' }}"
+                         @if($subtopic->video_segments) data-video-segments='@json($subtopic->video_segments)' @endif>
+                    <div class="content-panel-heading-row">
+                        <div class="content-panel-heading-copy">
+                            @if($subtopic->show_title)
+                                <h2>{{ $subtopic->title }}</h2>
+                            @endif
+                            <p>{{ $subtopic->description }}</p>
+                        </div>
+                        @if ($subtopic->file_path && Str::endsWith($subtopic->file_path, '.pdf'))
+                            <div class="exam-navigation pdf-heading-navigation">
+                                <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="subtopic-{{ $subtopic->id }}" data-action="prev" disabled>
+                                    ⬅ Anterior
+                                </button>
+                                <span class="question-counter">
+                                    Página <span class="pdf-current-page" data-pdf-id="subtopic-{{ $subtopic->id }}">1</span> de <span class="pdf-total-pages" data-pdf-id="subtopic-{{ $subtopic->id }}">...</span>
+                                </span>
+                                <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="subtopic-{{ $subtopic->id }}" data-action="next">
+                                    Siguiente ➡
+                                </button>
+                            </div>
+                        @endif
+                    </div>
 
                     @if ($subtopic->file_path)
                         @if (Str::endsWith($subtopic->file_path, '.pdf'))
                             {{-- VISOR PDF CON NAVEGACIÓN --}}
                             <div class="file-viewer">
-                                <div class="exam-navigation" style="margin-bottom: 15px;">
-                                    <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="subtopic-{{ $subtopic->id }}" data-action="prev" disabled>
-                                        ⬅ Anterior
-                                    </button>
-                                    <span class="question-counter">
-                                        Página <span class="pdf-current-page" data-pdf-id="subtopic-{{ $subtopic->id }}">1</span> de <span class="pdf-total-pages" data-pdf-id="subtopic-{{ $subtopic->id }}">...</span>
-                                    </span>
-                                    <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="subtopic-{{ $subtopic->id }}" data-action="next">
-                                        Siguiente ➡
-                                    </button>
-                                </div>
                                 <div style="overflow: auto; max-height: 800px; border: 1px solid #ddd; background: #f5f5f5;">
                                     <canvas id="pdf-canvas-subtopic-{{ $subtopic->id }}"
                                             data-pdf-id="subtopic-{{ $subtopic->id }}"
@@ -1610,16 +1870,20 @@ async function validarAsistenciaPorRFC(valorQR) {
         return false;
     }
 
+    // Se puede registrar desde 30 min antes hasta 30 min después de la hora de inicio
     const inicio = new Date(`${selectedSessionData.date}T${selectedSessionData.start}`);
-    const fin = new Date(`${selectedSessionData.date}T${selectedSessionData.end}`);
+    const TOLERANCIA_MIN = 30;
+    const abre = new Date(inicio.getTime() - TOLERANCIA_MIN * 60000);
+    const cierra = new Date(inicio.getTime() + TOLERANCIA_MIN * 60000);
+    const hhmm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 
-    if (ahora < inicio) {
-        avisoQR('No cumple: aún no inicia el horario.');
+    if (ahora < abre) {
+        avisoQR(`No cumple: la asistencia se abre a las ${hhmm(abre)} (30 minutos antes del inicio).`);
         return false;
     }
 
-    if (ahora > fin) {
-        avisoQR('No cumple: el horario ya terminó.');
+    if (ahora > cierra) {
+        avisoQR(`No cumple: el registro de asistencia cerró a las ${hhmm(cierra)} (30 minutos después del inicio).`);
         return false;
     }
 
@@ -1815,12 +2079,9 @@ document.addEventListener("DOMContentLoaded", function () {
 function showTurtle() {
     let turtle = document.getElementById('turtle-mascot');
 
-    // CORREGIDO: 0 = masculina, 1 = femenina
     const turtleVideo = window.currentTurtleIndex === 0
-        ? "{{ asset('videos/tortuguita-hablando.webm') }}"      // MASCULINA
-        : "{{ asset('videos/tortuguita1-hablando.webm') }}";    // FEMENINA
-
-    console.log(`🐢 Mostrando tortuguita ${window.currentTurtleIndex}`);
+        ? "{{ asset('videos/tortuguita-hablando.webm') }}"      
+        : "{{ asset('videos/tortuguita1-hablando.webm') }}";    
 
     if (!turtle) {
         turtle = document.createElement('div');
@@ -1828,7 +2089,7 @@ function showTurtle() {
         turtle.className = 'turtle-container';
         turtle.innerHTML = `
             <div class="turtle-wrapper">
-                <video autoplay loop muted playsinline class="turtle-video">
+                <video autoplay loop muted playsinline class="turtle-video" style="width: 160px;">
                     <source src="${turtleVideo}" type="video/webm">
                 </video>
             </div>
@@ -1841,42 +2102,36 @@ function showTurtle() {
             turtle.querySelector('.turtle-video').load();
         }
     }
-
     turtle.classList.add('active');
-
-    const video = turtle.querySelector('.turtle-video');
-    if (video) {
-        video.play();
-    }
+    turtle.querySelector('.turtle-video')?.play();
 }
+
 
 // NUEVA FUNCIÓN: Mostrar tortuguita SILENCIOSA específica durante videos
 function showTurtleWithVoice(voiceIndex) {
     let turtle = document.getElementById('turtle-mascot');
 
-    // CORREGIDO: 0 = masculina, 1 = femenina
     const turtleVideo = voiceIndex === 0
         ? "{{ asset('videos/tortuguita-hablando.webm') }}"      // MASCULINA
         : "{{ asset('videos/tortuguita1-hablando.webm') }}";    // FEMENINA
-
-    console.log(`🐢 Mostrando tortuguita SILENCIOSA: voz ${voiceIndex}`);
 
     if (!turtle) {
         turtle = document.createElement('div');
         turtle.id = 'turtle-mascot';
         turtle.className = 'turtle-container';
+        
         turtle.innerHTML = `
             <div class="turtle-wrapper">
-                <video autoplay loop muted playsinline class="turtle-video">
+                <video autoplay loop muted playsinline class="turtle-video" style="width: 160px;">
                     <source src="${turtleVideo}" type="video/webm">
                 </video>
             </div>
         `;
         document.body.appendChild(turtle);
     } else {
-        const video = turtle.querySelector('.turtle-video source');
-        if (video) {
-            video.src = turtleVideo;
+        const videoSource = turtle.querySelector('.turtle-video source');
+        if (videoSource) {
+            videoSource.src = turtleVideo;
             turtle.querySelector('.turtle-video').load();
         }
     }
@@ -1921,6 +2176,7 @@ async function readPdf(url) {
 
         fullText = fullText.replace(/\s+/g, ' ').trim();
 
+        // AQUÍ SE HABÍA BORRADO EL NOMBRE DE LA FUNCIÓN, YA ESTÁ ARREGLADO
         speakWithElevenLabs(
             fullText.substring(0, 5000),
             () => showTurtle(),
@@ -1934,7 +2190,7 @@ async function readPdf(url) {
             }
         );
 
-    } catch (error) {
+    } catch (error) { // AQUÍ HABÍA UN TEXTO RARO, YA ESTÁ CORREGIDO
         console.error(error);
         hideTurtle();
         window.isReading = false;
@@ -2023,128 +2279,409 @@ function speak(text) {
 </script>
 
 <script>
-// ====== CONFIGURACIÓN ELEVENLABS ======
-const ELEVENLABS_API_KEY = 'sk_abdb547b1e48007a9557c9ee79f33b4c226d583598ada4db';
-
-// VOCES ALTERNADAS - Una para cada tortuguita
-const ELEVENLABS_VOICES = [
-    'iHfvoHbLYn9aHUcsmJuC',  // Voz 0 (MASCULINA - tortuguita-hablando.webm)
-    'VSim0Box4DjqUmOLLAd8'   // Voz 1 (FEMENINA - tortuguita1-hablando.webm)
-];
-
-// Variable global para controlar el estado de lectura
+// ====== CONFIGURACIÓN ELEVENLABS (VOCES CLONADAS TOBI Y MELY) ======
 window.isReading = false;
-window.currentTurtleIndex = 0;
+window.currentTurtleIndex = 0; // Compatibilidad con segmentos antiguos Toby/Meli
 window.currentAudio = null;
+window.currentNarratorIndex = 0;
+window.currentNarrationPanelId = null;
 
-// Función para convertir texto a audio con ElevenLabs
+function fallbackBrowserSpeech(text, onStart, onEnd) {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.substring(0, 5000));
+    utterance.lang = 'es-MX';
+    utterance.rate = 0.95;
+    utterance.onstart = () => { if (onStart) onStart(); };
+    utterance.onend = () => { if (onEnd) onEnd(); };
+    utterance.onerror = () => { if (onEnd) onEnd(); };
+    window.speechSynthesis.speak(utterance);
+}
+
+function getNarrationSettings(panel = null, isSlideAdvance = false) {
+    const activePanel = panel || document.querySelector('.content-panel:not([style*="display: none"])');
+    if (!activePanel) return { panel: null, instructor: 'none', voice: 'none', instructorIndex: 0 };
+
+    const safeList = (raw, fallback) => {
+        try {
+            const parsed = JSON.parse(raw || '[]');
+            return Array.isArray(parsed) && parsed.length ? parsed.map(value => String(value).trim().toLowerCase()) : fallback;
+        } catch (_) {
+            return fallback;
+        }
+    };
+
+    // Compatibilidad con registros antiguos que no tengan listas JSON.
+    const legacyShowTurtle = activePanel.dataset.showTurtle === '1';
+    const legacyModeRaw = activePanel.dataset.turtleVoice;
+    const legacyMode = legacyModeRaw === undefined || legacyModeRaw === '' ? 2 : parseInt(legacyModeRaw, 10);
+    const legacyIndex = legacyMode === 1 ? 1 : 0;
+    const legacyInstructor = legacyShowTurtle ? (legacyIndex === 1 ? 'meli' : 'toby') : 'none';
+    let fallbackInstructors = activePanel.dataset.instructor
+        ? [String(activePanel.dataset.instructor).trim().toLowerCase()]
+        : (legacyShowTurtle && legacyMode === 2 ? ['toby', 'meli'] : [legacyInstructor]);
+    let fallbackVoices = activePanel.dataset.voice
+        ? [String(activePanel.dataset.voice).trim().toLowerCase()]
+        : (legacyMode === 2 ? ['toby', 'meli'] : [legacyIndex === 1 ? 'meli' : 'toby']);
+
+    const instructors = safeList(activePanel.dataset.instructors, fallbackInstructors);
+    const voices = safeList(activePanel.dataset.voices, fallbackVoices);
+    const panelKey = activePanel.id || 'active-panel';
+    const rotationCount = Math.max(instructors.length, voices.length, 1);
+
+    // Al entrar a otro tema/subtema se comienza desde la primera selección.
+    if (window.currentNarrationPanelId !== panelKey) {
+        window.currentNarrationPanelId = panelKey;
+        window.currentNarratorIndex = 0;
+    } else if (isSlideAdvance && rotationCount > 1) {
+        window.currentNarratorIndex = (Number(window.currentNarratorIndex || 0) + 1) % rotationCount;
+    }
+
+    const index = rotationCount > 1
+        ? Number(window.currentNarratorIndex || 0) % rotationCount
+        : 0;
+    // Cada lista recorre su propio ciclo; pueden tener cantidades diferentes.
+    const instructorIndex = index % instructors.length;
+    const voiceIndex = index % voices.length;
+    let instructor = instructors[instructorIndex] || 'none';
+    let voice = voices[voiceIndex] || 'none';
+
+    const allowedInstructors = ['toby', 'meli', 'instructor_male', 'instructor_female', 'none'];
+    const allowedVoices = ['toby', 'meli', 'male', 'female', 'none'];
+    if (!allowedInstructors.includes(instructor)) instructor = 'none';
+    if (!allowedVoices.includes(voice)) voice = 'none';
+
+    // “Sin voz” debe ser silencio real y nunca mostrar personaje.
+    if (voice === 'none') instructor = 'none';
+
+    return {
+        panel: activePanel,
+        instructor,
+        voice,
+        instructorIndex,
+        instructors,
+        voices
+    };
+}
+function resolveTurtleVoice(panel, isSlideAdvance = false) {
+    // Se conserva el nombre de esta función porque el flujo PDF la utiliza al cambiar diapositiva.
+    return getNarrationSettings(panel, isSlideAdvance).voice;
+}
+
+const INSTRUCTOR_VIDEO_ASSETS = {
+    toby: {
+        waiting: @json(asset('videos/tortuguita-hablando.webm')),
+        speaking: @json(asset('videos/tortuguita-hablando.webm'))
+    },
+    meli: {
+        waiting: @json(asset('videos/tortuguita1-hablando.webm')),
+        speaking: @json(asset('videos/tortuguita1-hablando.webm'))
+    },
+    instructor_male: {
+        waiting: @json(asset('videos/instructors/instructor_masculino_espera.webm')),
+        speaking: @json(asset('videos/instructors/instructor_masculino_explicacion.webm')),
+        poster: @json(asset('images/instructors/instructor_masculino.png'))
+    },
+    instructor_female: {
+        waiting: @json(asset('videos/instructors/instructor_femenino_espera.webm')),
+        speaking: @json(asset('videos/instructors/instructor_femenino_explicacion.webm')),
+        poster: @json(asset('images/instructors/instructor_femenino.png'))
+    }
+};
+
+function renderInstructorCharacter(state = 'speaking') {
+    const settings = getNarrationSettings();
+    const instructor = settings.instructor;
+
+    if (instructor === 'none' || !INSTRUCTOR_VIDEO_ASSETS[instructor]) {
+        hideTurtle();
+        return;
+    }
+
+    const sourceUrl = INSTRUCTOR_VIDEO_ASSETS[instructor][state] || INSTRUCTOR_VIDEO_ASSETS[instructor].speaking;
+    const isHumanInstructor = instructor === 'instructor_male' || instructor === 'instructor_female';
+    // Los personajes humanos usan un tamaño intermedio, visible sin dominar el contenido.
+    // El ancho queda automático para conservar las proporciones originales.
+    const humanDisplayHeight = 220;
+    const humanDisplayMaxWidth = 160;
+    const turtleDisplayWidth = 160;
+    let character = document.getElementById('turtle-mascot');
+
+    if (!character) {
+        character = document.createElement('div');
+        character.id = 'turtle-mascot';
+        character.className = 'turtle-container';
+        // Posición inicial dentro del área visible de UMI; el usuario podrá moverlo después.
+        character.style.setProperty('position', 'fixed', 'important');
+        character.style.setProperty('right', '24px', 'important');
+        character.style.setProperty('bottom', '24px', 'important');
+        character.style.setProperty('left', 'auto', 'important');
+        character.style.setProperty('top', 'auto', 'important');
+        const posterUrl = INSTRUCTOR_VIDEO_ASSETS[instructor].poster || '';
+        character.innerHTML = `
+            <div class="turtle-wrapper">
+                <video autoplay loop muted playsinline class="turtle-video" poster="${posterUrl}" aria-label="Instructor animado UMI" style="${isHumanInstructor ? `height: ${humanDisplayHeight}px; width: auto; max-width: ${humanDisplayMaxWidth}px; max-height: ${humanDisplayHeight}px;` : `width: ${turtleDisplayWidth}px; max-height: 42vh;` } object-fit: contain; background: transparent;">
+                    <source src="${sourceUrl}" type="video/webm">
+                </video>
+            </div>
+        `;
+        document.body.appendChild(character);
+    } else {
+        const video = character.querySelector('.turtle-video');
+        const source = video?.querySelector('source');
+        if (video && source && source.src !== new URL(sourceUrl, window.location.href).href) {
+            source.src = sourceUrl;
+            video.load();
+        }
+        if (video) {
+            if (isHumanInstructor) {
+                video.style.width = 'auto';
+                video.style.height = `${humanDisplayHeight}px`;
+                video.style.maxWidth = `${humanDisplayMaxWidth}px`;
+                video.style.maxHeight = `${humanDisplayHeight}px`;
+            } else {
+                video.style.width = `${turtleDisplayWidth}px`;
+                video.style.height = 'auto';
+                video.style.maxWidth = 'none';
+                video.style.maxHeight = '42vh';
+            }
+            video.style.objectFit = 'contain';
+            const posterUrl = INSTRUCTOR_VIDEO_ASSETS[instructor].poster || '';
+            if (posterUrl) video.poster = posterUrl;
+        }
+    }
+
+    character.dataset.instructor = instructor;
+    character.classList.add('active');
+    character.classList.toggle('speaking', state === 'speaking');
+
+    const video = character.querySelector('.turtle-video');
+
+    // Alinea el personaje completo dentro de la esquina inferior derecha al aparecer.
+    // Después de que el usuario lo arrastra, su posición se conserva durante la sesión.
+    if (character.dataset.umiPositionInitialized !== '1') {
+        character.dataset.umiPositionInitialized = '1';
+        const placeInstructorInsideViewport = () => {
+            if (!character.isConnected || character.dataset.umiUserMoved === '1') return;
+            const rect = character.getBoundingClientRect();
+            const elementWidth = rect.width || width;
+            const elementHeight = rect.height || (isHumanInstructor ? humanDisplayHeight : Math.min(window.innerHeight * 0.42, 160));
+            const margin = 20;
+            const maxLeft = Math.max(margin, window.innerWidth - elementWidth - margin);
+            const maxTop = Math.max(margin, window.innerHeight - elementHeight - margin);
+            character.style.setProperty('left', `${maxLeft}px`, 'important');
+            character.style.setProperty('top', `${maxTop}px`, 'important');
+            character.style.setProperty('right', 'auto', 'important');
+            character.style.setProperty('bottom', 'auto', 'important');
+        };
+        requestAnimationFrame(placeInstructorInsideViewport);
+        if (video && video.readyState < 1) {
+            video.addEventListener('loadedmetadata', placeInstructorInsideViewport, { once: true });
+        }
+    }
+
+    if (video) {
+        video.loop = true;
+        video.muted = true;
+        video.playsInline = true;
+        // El reposo usa un clip casi estático con un balanceo CSS discreto;
+        // el clip de explicación contiene gestos y cambios de boca.
+        video.playbackRate = isHumanInstructor ? (state === 'speaking' ? 0.92 : 1.0) : 0.93;
+        video.style.animation = (isHumanInstructor && state === 'waiting') ? 'umi-instructor-idle 3.2s ease-in-out infinite' : 'none';
+        video.play().catch(error => console.warn('No se pudo iniciar la animación del instructor:', error));
+    }
+}
+
+function showTurtleWaiting() {
+    renderInstructorCharacter('waiting');
+}
+
+function showTurtle() {
+    renderInstructorCharacter('speaking');
+}
+
+function showTurtleWithVoice(voiceIndex) {
+    const activePanel = document.querySelector('.content-panel:not([style*="display: none"])');
+    const settings = getNarrationSettings(activePanel, false);
+    // Para configuraciones nuevas manda el personaje guardado, no el selector antiguo de segmentos.
+    if (activePanel && (activePanel.dataset.instructors || activePanel.dataset.instructor || activePanel.dataset.voices || activePanel.dataset.voice)) {
+        if (settings.voice === 'none' || settings.instructor === 'none') {
+            hideTurtle();
+            return;
+        }
+        renderInstructorCharacter('speaking');
+        return;
+    }
+    // Compatibilidad para contenido antiguo basado en segmentos Toby/Meli.
+    if (activePanel && activePanel.dataset.showTurtle === '1') {
+        window.currentTurtleIndex = Number(voiceIndex) === 1 ? 1 : 0;
+    }
+    renderInstructorCharacter('speaking');
+}
+
+function hideTurtle() {
+    stopInstructorAudioReactiveMotion();
+    const character = document.getElementById('turtle-mascot');
+    if (character) {
+        character.classList.remove('active', 'speaking');
+        const video = character.querySelector('.turtle-video');
+        if (video) video.pause();
+    }
+}
+
+function stopInstructorAudioReactiveMotion() {
+    if (typeof window.currentLipSyncCleanup === 'function') {
+        try { window.currentLipSyncCleanup(); } catch (_) {}
+    }
+    window.currentLipSyncCleanup = null;
+}
+
+function startInstructorAudioReactiveMotion(audio) {
+    const character = document.getElementById('turtle-mascot');
+    const video = character?.querySelector('.turtle-video');
+    const instructor = character?.dataset.instructor || 'none';
+    const isHuman = instructor === 'instructor_male' || instructor === 'instructor_female';
+    if (!audio || !video || !isHuman) return;
+
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return; // El WebM sigue animándose normalmente si el navegador no ofrece Web Audio.
+
+    stopInstructorAudioReactiveMotion();
+    let context, source, analyser, rafId = null;
+    try {
+        context = new AudioContextClass();
+        source = context.createMediaElementSource(audio);
+        analyser = context.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.72;
+        source.connect(analyser);
+        analyser.connect(context.destination);
+        const samples = new Uint8Array(analyser.fftSize);
+        let lastActive = false;
+
+        const cleanup = () => {
+            if (rafId !== null) cancelAnimationFrame(rafId);
+            try { source.disconnect(); } catch (_) {}
+            try { analyser.disconnect(); } catch (_) {}
+            if (context && context.state !== 'closed') context.close().catch(() => {});
+        };
+        window.currentLipSyncCleanup = cleanup;
+
+        const tick = () => {
+            if (window.currentAudio !== audio || audio.paused || audio.ended) {
+                cleanup();
+                if (window.currentLipSyncCleanup === cleanup) window.currentLipSyncCleanup = null;
+                return;
+            }
+
+            analyser.getByteTimeDomainData(samples);
+            let energy = 0;
+            for (let i = 0; i < samples.length; i++) {
+                const value = (samples[i] - 128) / 128;
+                energy += value * value;
+            }
+            const rms = Math.sqrt(energy / samples.length);
+            const speechActive = rms > 0.014;
+
+            // El clip contiene distintos estados de boca y gestos; el nivel real
+            // del audio activa/pausa el ciclo y modula su velocidad de forma aproximada.
+            if (speechActive) {
+                if (video.paused) video.play().catch(() => {});
+                video.playbackRate = Math.max(0.72, Math.min(1.38, 0.72 + rms * 10.5));
+            } else if (lastActive || !video.paused) {
+                video.pause();
+                video.currentTime = 0; // vuelve a una pose neutral con la boca cerrada
+            }
+            lastActive = speechActive;
+            rafId = requestAnimationFrame(tick);
+        };
+
+        context.resume().then(() => { rafId = requestAnimationFrame(tick); }).catch(() => {
+            cleanup();
+            if (window.currentLipSyncCleanup === cleanup) window.currentLipSyncCleanup = null;
+        });
+    } catch (error) {
+        console.warn('No se pudo activar el movimiento reactivo de boca; se usará el WebM normal:', error);
+        try { if (context && context.state !== 'closed') context.close(); } catch (_) {}
+    }
+}
+
 async function speakWithElevenLabs(text, onStart, onEnd) {
-    // Obtener la voz según la tortuguita actual
-    const currentVoiceId = ELEVENLABS_VOICES[window.currentTurtleIndex];
+    const cleanText = (text || '').replace(/\s+/g, ' ').trim();
+    if (!cleanText) {
+        if (onEnd) onEnd();
+        return;
+    }
 
-    console.log('🎤 INICIANDO ElevenLabs...');
-    console.log('📝 API Key:', ELEVENLABS_API_KEY ? 'Presente ✓' : 'FALTA ✗');
-    console.log(`🐢 Tortuguita ${window.currentTurtleIndex} - Voice ID:`, currentVoiceId);
-    console.log('📝 Texto length:', text.length);
+    window.speechSynthesis.cancel();
+    stopInstructorAudioReactiveMotion();
+    if (window.currentAudio) {
+        window.currentAudio.pause();
+        window.currentAudio = null;
+    }
+
+    const settings = getNarrationSettings();
+    const selectedVoice = settings.voice;
+    console.log(`🎤 Solicitando voz ${selectedVoice} para instructor ${settings.instructor}`);
+
+    // Silencio real: no llamar a ElevenLabs ni al respaldo genérico del navegador.
+    if (selectedVoice === 'none') {
+        hideTurtle();
+        if (onEnd) onEnd();
+        return;
+    }
+
+    // Mostrar personaje solo si se eligió uno; voz e instructor son independientes.
+    showTurtleWaiting();
 
     try {
-        const textToSpeak = text.substring(0, 5000);
-
-        console.log('📡 Haciendo fetch a ElevenLabs...');
-
-        const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${currentVoiceId}`, {
+        const res = await fetch("{{ route('tts.elevenlabs') }}", {
             method: 'POST',
             headers: {
-                'Accept': 'audio/mpeg',
                 'Content-Type': 'application/json',
-                'xi-api-key': ELEVENLABS_API_KEY
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
             },
             body: JSON.stringify({
-                text: textToSpeak,
-                model_id: 'eleven_multilingual_v2',
-                voice_settings: {
-                    stability: 0.5,
-                    similarity_boost: 0.75
-                }
+                text: cleanText,
+                voice: selectedVoice,
+                // Se conserva character por compatibilidad con versiones anteriores del endpoint.
+                character: selectedVoice === 'meli' ? 1 : 0
             })
         });
 
-        console.log('📡 Response status:', response.status);
-        console.log('📡 Response OK:', response.ok);
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error('❌ Error HTTP:', response.status, response.statusText);
-            console.error('❌ Error body:', errorText);
-            throw new Error(`Error ${response.status}: ${errorText}`);
+        const data = await res.json();
+        if (!res.ok) {
+            throw new Error(data.message || data.reason || `Error TTS HTTP ${res.status}`);
         }
 
-        console.log('✅ Respuesta OK de ElevenLabs');
+        if (data.url) {
+            const audio = new Audio(data.url);
+            window.currentAudio = audio;
 
-        const audioBlob = await response.blob();
-        console.log('✅ Audio blob recibido, tamaño:', audioBlob.size, 'bytes');
+            audio.onplay = () => {
+                if (onStart) onStart();
+                startInstructorAudioReactiveMotion(audio);
+            };
+            audio.onended = () => {
+                stopInstructorAudioReactiveMotion();
+                window.currentAudio = null;
+                if (onEnd) onEnd();
+            };
+            audio.onerror = () => {
+                stopInstructorAudioReactiveMotion();
+                window.currentAudio = null;
+                console.warn('No se pudo reproducir el audio generado; se utilizará la voz de respaldo del navegador.');
+                fallbackBrowserSpeech(cleanText, onStart, onEnd);
+            };
 
-        const audioUrl = URL.createObjectURL(audioBlob);
-        const audio = new Audio(audioUrl);
-
-        window.currentAudio = audio;
-
-        audio.onloadeddata = () => {
-            console.log('✅ Audio cargado, duración:', audio.duration, 'segundos');
-        };
-
-        audio.onplay = () => {
-            console.log(`▶️ REPRODUCIENDO ELEVENLABS - Voz ${window.currentTurtleIndex}`);
-            if (onStart) onStart();
-        };
-
-        audio.onended = () => {
-            console.log('✅ Audio ElevenLabs completado');
-            URL.revokeObjectURL(audioUrl);
-            window.currentAudio = null;
-            if (onEnd) onEnd();
-        };
-
-        audio.onerror = (e) => {
-            console.error('❌ Error reproduciendo audio:', e);
-            console.error('❌ Audio error details:', audio.error);
-            URL.revokeObjectURL(audioUrl);
-            window.currentAudio = null;
-
-            alert('Error reproduciendo audio de ElevenLabs. Ver consola.');
-            if (onEnd) onEnd();
-        };
-
-        console.log('▶️ Intentando reproducir audio...');
-
-        const playPromise = audio.play();
-
-        if (playPromise !== undefined) {
-            playPromise
-                .then(() => {
-                    console.log('✅ Reproducción iniciada exitosamente');
-                })
-                .catch(error => {
-                    console.error('❌ Error al iniciar reproducción:', error);
-                    alert('Error: No se pudo iniciar el audio. Ver consola.');
-                });
+            await audio.play();
+        } else {
+            console.warn('⚠️ ElevenLabs devolvió respaldo:', data.reason || 'sin detalle');
+            fallbackBrowserSpeech(cleanText, onStart, onEnd);
         }
-
-    } catch (error) {
-        console.error('❌❌❌ ERROR CRÍTICO CON ELEVENLABS ❌❌❌');
-        console.error('Error:', error);
-        console.error('Error stack:', error.stack);
-
-        alert(`Error ElevenLabs: ${error.message}\n\nRevisa la consola (F12) para más detalles.`);
-
-        console.log('⚠️ Usando voz genérica como FALLBACK TEMPORAL');
-        const msg = new SpeechSynthesisUtterance(text);
-        msg.lang = 'es-MX';
-        msg.rate = 1;
-        msg.pitch = 1;
-        if (onStart) msg.onstart = onStart;
-        if (onEnd) msg.onend = onEnd;
-        window.speechSynthesis.speak(msg);
+    } catch (err) {
+        console.error('❌ Error conectando con TTS:', err);
+        fallbackBrowserSpeech(cleanText, onStart, onEnd);
     }
 }
 
@@ -2267,6 +2804,7 @@ document.addEventListener('DOMContentLoaded', function () {
             panel.style.display = 'block';
             links[i].classList.add('active');
             index = i;
+            resolveTurtleVoice(panel, false);
 
             // ✅ Calcular progreso basado en posición
             const newProgress = ((i + 1) / links.length) * 100;
@@ -2279,6 +2817,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 window.maxProgress = newProgress;
                 bar.style.width = newProgress + '%';
                 saveProgress(newProgress);
+                desbloquearExamen();
                 console.log(`➡️ Avanzando: ${Math.round(newProgress)}%`);
             } else if (i > lastVisitedIndex + 1) {
                 // ⏭️ Saltó temas
@@ -2303,6 +2842,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.getElementById('btnNext').onclick = () => showIndex(index + 1);
     document.getElementById('btnPrev').onclick = () => showIndex(index - 1);
+
+    // ========== DESBLOQUEAR EXAMEN FINAL SIN RECARGAR ==========
+    // Al pasar la mitad del curso se quita el candado en ese momento (antes había que recargar).
+    function desbloquearExamen() {
+        const link = document.querySelector('.syllabus-link[data-target="#content-final-exam"].locked');
+        if (!link || window.maxProgress < 51) return;
+        link.classList.remove('locked');
+        link.removeAttribute('onclick');
+        link.textContent = '🔓 Examen Final';
+    }
+    desbloquearExamen();
 
     // ========== GUARDAR PROGRESO ==========
     function saveProgress(progressPercentage) {
@@ -2517,6 +3067,7 @@ video.addEventListener('ended', function videoEnded() {
     function readCurrentPanel() {
         const panel = document.querySelector('.content-panel:not([style*="display: none"])');
         if (!panel) return;
+        resolveTurtleVoice(panel, false);
 
         // 1. BUSCAR VIDEOS (tag video directo)
         let video = panel.querySelector('video:not(.turtle-video)');
@@ -2730,7 +3281,8 @@ for (let iframe of allIframes) {
             return;
         }
 
-        console.log(`📄 PDF tiene ${pdfInfo.totalPages} páginas`);
+        // Asegurar que empiece desde la diapositiva 1
+        while (window.navigatePdfPage(pdfId, 'prev')) {}
 
         let currentPdfPage = 1;
 
@@ -2745,7 +3297,10 @@ for (let iframe of allIframes) {
             }
 
             if (currentPdfPage > 1) {
+                resolveTurtleVoice(panel, true);
                 window.navigatePdfPage(pdfId, 'next');
+            } else {
+                resolveTurtleVoice(panel, false);
             }
 
             await new Promise(resolve => setTimeout(resolve, 500));
@@ -2774,7 +3329,7 @@ for (let iframe of allIframes) {
                             hideTurtle();
                             currentPdfPage++;
                             if (autoplayActive) {
-                                setTimeout(() => readNextPage(), 1000);
+                                setTimeout(() => readNextPage(), 900);
                             }
                         }
                     );
@@ -2793,18 +3348,28 @@ for (let iframe of allIframes) {
     }
 
     function advanceToNext() {
-        if (!autoplayActive) return;
+    if (!autoplayActive) return;
 
-        console.log('➡️ Avanzando al siguiente...');
-        window.currentTurtleIndex = (window.currentTurtleIndex + 1) % 2;
-
-        showIndex(index + 1);
-
-        setTimeout(() => {
-            if (autoplayActive) startAutoplay();
-        }, 500);
+    if (index + 1 >= links.length) {
+        console.log('🏁 Fin del curso alcanzado - deteniendo Autoplay');
+        autoplayActive = false;
+        btnAutoplay.textContent = '▶️ Autoplay';
+        btnAutoplay.style.background = '';
+        hideTurtle();
+        return;
     }
 
+    const nextTarget = links[index + 1]?.dataset.target;
+    const nextPanel = nextTarget ? document.querySelector(nextTarget) : null;
+    resolveTurtleVoice(nextPanel, true);
+
+    showIndex(index + 1);
+
+    setTimeout(() => {
+        if (autoplayActive) startAutoplay();
+    }, 500);
+}
+// El selector antiguo de tortuga narradora fue retirado; voz e instructor vienen del panel activo.
     function tryDetectIframeVideoDuration(iframe, showTurtle, turtleVoice) {
         console.log('🔍 Intentando detectar duración del video en iframe...');
 
@@ -3153,7 +3718,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         const height = viewport.height;
 
                         // Detectar orientación: horizontal = 0.75, vertical = 1.3
-                        const scale = width > height ? 0.75 : 1.3;
+                        const scale = width > height ? 1.5 : 1.3;
 
                         const scaledViewport = page.getViewport({ scale: scale });
                         viewer.canvas.height = scaledViewport.height;
@@ -3196,7 +3761,7 @@ document.addEventListener('DOMContentLoaded', function() {
             let scale;
             if (width > height) {
                 // PDF HORIZONTAL (landscape) - perfecto como está
-                scale = 0.75;
+                scale = 1.5;
                 console.log(`📄 PDF ${pdfId} página ${pageNum} - HORIZONTAL - Escala: 0.75`);
             } else {
                 // PDF VERTICAL (portrait) - escala mayor para mejor legibilidad
@@ -4242,6 +4807,7 @@ function resetTurtles() {
 
 function showWelcomeModal() {
     const modal = document.getElementById('welcomeModal');
+    if (!modal) return; // bienvenida desactivada en este curso
     modal.style.display = 'flex';
 
     resetTurtles();
@@ -4288,6 +4854,8 @@ function playWelcomeStep(index) {
     if (currentAudio) { currentAudio.pause(); }
 
     currentAudio = new Audio(step.audio);
+    // La boca de la tortuguita sigue al audio (partials/tortugas)
+    if (window.umiTortugas) window.umiTortugas.sincronizarBienvenida(currentAudio, activeVideo);
     currentAudio.onended = () => {
     if (!isWelcomeActive) return; // 🔴 DETENER
 
@@ -4462,4 +5030,242 @@ document.addEventListener('click', (e) => {
     if (e.target.closest('.syllabus-link, #btnPrev, #btnNext, #btnAutoplay')) ocultarPeriodo(false);
 }, true);
 </script>
+<style>
+    .file-viewer > div[style*="overflow: auto"] {
+        max-height: none !important;
+        overflow: hidden !important;
+        background: #ffffff !important;
+        border-radius: 10px;
+    }
+    .file-viewer canvas[data-pdf-id] {
+        width: 100% !important;
+        height: auto !important;
+        display: block !important;
+    }
+
+    /* Visor PDF de Temas/Subtemas: controles junto al título y descripción. */
+    .content-panel-heading-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        width: 100%;
+        margin-bottom: 16px;
+    }
+    .content-panel-heading-copy {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .content-panel-heading-copy h2 {
+        margin: 0 0 6px !important;
+    }
+    .content-panel-heading-copy p {
+        margin: 0 !important;
+    }
+    .content-panel-heading-row .pdf-heading-navigation {
+        flex: 0 1 440px;
+        min-width: 315px;
+        gap: 10px;
+        margin: 0 !important;
+        padding: 9px 12px !important;
+        border-radius: 9px;
+    }
+    .content-panel-heading-row .pdf-heading-navigation .exam-nav-btn {
+        flex: 0 0 auto;
+        padding: 8px 12px;
+        white-space: nowrap;
+        font-size: .88rem;
+    }
+    .content-panel-heading-row .pdf-heading-navigation .question-counter {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: center;
+        white-space: nowrap;
+        font-size: .88rem;
+    }
+    @media (max-width: 780px) {
+        .content-panel-heading-row {
+            flex-direction: column;
+            gap: 12px;
+        }
+        .content-panel-heading-row .pdf-heading-navigation {
+            width: 100%;
+            min-width: 0;
+            flex: 0 0 auto;
+        }
+    }
+</style>
+<style>
+    /* El personaje queda fijo en la pantalla de UMI, sin saltos ni flotación externa. */
+    #turtle-mascot {
+        position: fixed !important;
+        right: 24px !important;
+        bottom: 24px !important;
+        left: auto !important;
+        top: auto !important;
+        z-index: 999999 !important;
+        display: block;
+        width: max-content !important;
+        max-width: calc(100vw - 24px) !important;
+        max-height: calc(100vh - 24px) !important;
+        overflow: visible !important;
+        pointer-events: auto !important;
+        touch-action: none !important;
+        user-select: none !important;
+        -webkit-user-select: none !important;
+        cursor: grab !important;
+        animation: none !important;
+        transform: none !important;
+    }
+
+    #turtle-mascot.is-dragging {
+        cursor: grabbing !important;
+        transition: none !important;
+    }
+
+    #turtle-mascot .turtle-wrapper {
+        position: relative !important;
+        transform: none !important;
+        animation: none !important;
+        transition: none !important;
+        will-change: auto !important;
+        overflow: visible !important;
+        pointer-events: auto !important;
+    }
+
+    #turtle-mascot .turtle-video {
+        display: block !important;
+        max-width: calc(100vw - 24px) !important;
+        max-height: calc(100vh - 24px) !important;
+        object-fit: contain !important;
+        background: transparent !important;
+        pointer-events: auto !important;
+        cursor: grab !important;
+        animation: none !important;
+    }
+
+    #turtle-mascot.is-dragging .turtle-video { cursor: grabbing !important; }
+
+    /* No se muestran globos, reacciones ni emojis sobre el personaje. */
+    #turtle-mascot .turtle-mood-bubble,
+    .turtle-mood-bubble {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+    }
+</style>
+
+<script>
+(function initUmiInstructorDrag() {
+    if (window.__umiInstructorDragReady) return;
+    window.__umiInstructorDragReady = true;
+
+    let draggedElement = null;
+    let pointerId = null;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    const viewportSize = () => ({
+        width: document.documentElement.clientWidth || window.innerWidth,
+        height: document.documentElement.clientHeight || window.innerHeight
+    });
+
+    function clampInstructorToViewport(element) {
+        if (!element || !element.isConnected) return;
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const viewport = viewportSize();
+        const margin = 8;
+        const maxLeft = Math.max(margin, viewport.width - rect.width - margin);
+        const maxTop = Math.max(margin, viewport.height - rect.height - margin);
+        const left = Math.min(Math.max(rect.left, margin), maxLeft);
+        const top = Math.min(Math.max(rect.top, margin), maxTop);
+        element.style.setProperty('left', `${left}px`, 'important');
+        element.style.setProperty('top', `${top}px`, 'important');
+        element.style.setProperty('right', 'auto', 'important');
+        element.style.setProperty('bottom', 'auto', 'important');
+    }
+
+    document.addEventListener('pointerdown', function (event) {
+        const element = event.target.closest && event.target.closest('#turtle-mascot');
+        if (!element || !element.classList.contains('active')) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        draggedElement = element;
+        pointerId = event.pointerId;
+        offsetX = event.clientX - rect.left;
+        offsetY = event.clientY - rect.top;
+
+        // Cambia de anclaje right/bottom a coordenadas left/top sin que el personaje salte.
+        element.style.setProperty('left', `${rect.left}px`, 'important');
+        element.style.setProperty('top', `${rect.top}px`, 'important');
+        element.style.setProperty('right', 'auto', 'important');
+        element.style.setProperty('bottom', 'auto', 'important');
+        element.dataset.umiUserMoved = '1';
+        element.classList.add('is-dragging');
+        try { element.setPointerCapture(event.pointerId); } catch (_) {}
+        event.preventDefault();
+    }, { passive: false });
+
+    document.addEventListener('pointermove', function (event) {
+        if (!draggedElement || event.pointerId !== pointerId) return;
+        const viewport = viewportSize();
+        const width = draggedElement.getBoundingClientRect().width;
+        const height = draggedElement.getBoundingClientRect().height;
+        const margin = 8;
+        const maxLeft = Math.max(margin, viewport.width - width - margin);
+        const maxTop = Math.max(margin, viewport.height - height - margin);
+        const left = Math.min(Math.max(event.clientX - offsetX, margin), maxLeft);
+        const top = Math.min(Math.max(event.clientY - offsetY, margin), maxTop);
+        draggedElement.style.setProperty('left', `${left}px`, 'important');
+        draggedElement.style.setProperty('top', `${top}px`, 'important');
+        event.preventDefault();
+    }, { passive: false });
+
+    function finishDrag(event) {
+        if (!draggedElement) return;
+        if (event && pointerId !== null && event.pointerId !== pointerId) return;
+        const element = draggedElement;
+        element.classList.remove('is-dragging');
+        try { if (pointerId !== null) element.releasePointerCapture(pointerId); } catch (_) {}
+        draggedElement = null;
+        pointerId = null;
+    }
+
+    document.addEventListener('pointerup', finishDrag);
+    document.addEventListener('pointercancel', finishDrag);
+
+    window.addEventListener('resize', function () {
+        const element = document.getElementById('turtle-mascot');
+        if (element && element.dataset.umiUserMoved === '1') {
+            clampInstructorToViewport(element);
+        }
+    });
+})();
+</script>
+
+
+
+
+{{-- UMI HOTFIX: tamaño real del instructor humano (evita overrides globales) --}}
+<style>
+    /* El estilo anterior limitaba el tamaño con reglas de viewport y !important.
+       Estas reglas fijan un tamaño intermedio para los humanos y evitan que reglas globales lo sobrescriban. */
+    #turtle-mascot[data-instructor="instructor_male"] .turtle-video,
+    #turtle-mascot[data-instructor="instructor_female"] .turtle-video {
+        display: block !important;
+        width: auto !important;
+        height: 220px !important;
+        max-width: 160px !important;
+        max-height: 220px !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        object-fit: contain !important;
+        background: transparent !important;
+    }
+</style>
+
 @endsection

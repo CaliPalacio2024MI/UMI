@@ -9,6 +9,16 @@ class TopicTemplate extends Model
     protected $fillable = [
         'title',
         'description',
-        'file_path'
+        'file_path',
+        'turtle_voice',
+        'instructor',
+        'voice',
+        'instructors',
+        'voices',
+    ];
+
+    protected $casts = [
+        'instructors' => 'array',
+        'voices' => 'array',
     ];
 }

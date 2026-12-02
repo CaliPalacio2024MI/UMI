@@ -89,27 +89,19 @@
     <div class="form-row">
         <div class="form-group flex-1">
             <label>Virtual (%)</label>
-            <input type="number" name="virtual_percentage" min="0" max="100">
+            <input type="number" name="virtual_percentage" min="0" max="100" value="{{ old('virtual_percentage') }}" placeholder="Ej. 60">
         </div>
 
         <div class="form-group flex-1">
             <label>Presencial (%)</label>
-            <input type="number" name="presencial_percentage" min="0" max="100">
+            <input type="number" name="presencial_percentage" min="0" max="100" value="{{ old('presencial_percentage') }}" placeholder="Ej. 40">
         </div>
     </div>
 </div>
 {{-- HÍBRIDO --}}
 <div id="hibrido_section" style="display:none;">
     <div class="form-group">
-        <label for="courses_select">Seleccionar cursos afiliados</label>
-        <select id="courses_select" name="selected_courses[]" multiple class="form-control" style="min-height: 150px;">
-            @foreach($courses as $c)
-                <option value="{{ $c->id }}" data-hours="{{ $c->hours }}">
-                    {{ $c->title }} ({{ $c->hours }} hrs) - {{ ucfirst($c->modality) }}
-                </option>
-            @endforeach
-        </select>
-        <small class="text-muted">Mantén presionada la tecla CTRL para seleccionar múltiples cursos</small>
+        @include('layouts.Cursos.partials.hibrido_cursos', ['hc_selected' => []])
     </div>
 
 </div>
@@ -143,6 +135,9 @@
 
     @endif
 
+        {{-- PRESENCIAL: sesiones, mínimo de sesiones aprobadas y calificación mínima --}}
+        @include('layouts.Cursos.partials.sesiones_config')
+
         <div class="form-row">
             <div class="form-group" >
                 <label class="file-upload-label" for="image">Imagen del Curso</label>
@@ -158,7 +153,7 @@
         </div>
 
         {{-- Certificado --}}
-        <h2 class="section-title">Configuración del Certificado</h2>
+        <h2 class="section-title">Configuración del Reconocimiento</h2>
         <div class="form-group">
             <label class="file-upload-label" for="cert_bg_image">Imagen de Fondo </label>
             <input type="file" id="cert_bg_image" name="cert_bg_image" accept="image/*">
@@ -167,14 +162,14 @@
         <div class="form-row" >
             <div class="form-group">
                 <label class="file-upload-label"for="cert_sig_1_image">Firma 1 (Subir imagen de la Firma 1)</label>
-                <input type="file" id="cert_sig_1_image" name="cert_sig_1_image" accept="image/png" >
+                <input type="file" id="cert_sig_1_image" name="cert_sig_1_image" accept="image/png,image/jpeg" >
                 <input type="text" name="cert_sig_1_name" placeholder="Nombre/Cargo de la Firma 1"  value="{{ old('cert_sig_1_name') }}">
                 <p id="image-name-sig1" class="file-name"></p>
             </div>
 
             <div class="form-group">
                 <label class="file-upload-label"for="cert_sig_2_image">Firma 2 (Subir imagen de la Firma 2)</label>
-                <input type="file" id="cert_sig_2_image" name="cert_sig_2_image" accept="image/png" >
+                <input type="file" id="cert_sig_2_image" name="cert_sig_2_image" accept="image/png,image/jpeg" >
                 <input type="text" name="cert_sig_2_name" placeholder="Nombre/Cargo de la Firma 2"  value="{{ old('cert_sig_2_name') }}">
                 <p id="image-name-sig2" class="file-name"></p>
             </div>

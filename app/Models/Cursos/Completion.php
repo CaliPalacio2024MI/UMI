@@ -10,7 +10,12 @@ class Completion extends Model
         'user_id', 
         'completable_type', 
         'completable_id', 
-        'score'
+        'score',
+        'answers',   // respuestas del examen (pregunta => opción elegida)
+    ];
+
+    protected $casts = [
+        'answers' => 'array',
     ];
 
     public function completable()

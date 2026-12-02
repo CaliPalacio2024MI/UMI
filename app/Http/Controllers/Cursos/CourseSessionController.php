@@ -22,7 +22,13 @@ class CourseSessionController extends Controller
             abort(403, 'Este curso no permite gestión de horarios');
         }
 
-        $sessions = $course->sessions()->orderBy('date')->get();
+        // Primero las sesiones del curso (1, 2, 3…) y después los horarios extra por fecha
+        $sessions = $course->sessions()
+            ->orderByRaw('session_number IS NULL')
+            ->orderBy('session_number')
+            ->orderBy('date')
+            ->orderBy('start_time')
+            ->get();
         $departments = Department::where('institution_id', session('active_institution_id'))->get();
         $groups = $course->groups;
         $users = User::where('institution_id', session('active_institution_id'))->get();
@@ -50,13 +56,36 @@ class CourseSessionController extends Controller
             ->where('id', $sessionId)
             ->firstOrFail();
 
-        $session->delete();
+        $numero = $session->session_number;
+        $course = $session->course;
 
-        return back()->with('success', 'Horario eliminado correctamente');
+        DB::transaction(function () use ($session, $numero, $course) {
+            $session->delete();
+
+            // Si era una sesión del curso: se recorren las siguientes y baja el número de sesiones
+            if ($numero && $course) {
+                $course->sessions()->where('session_number', '>', $numero)->orderBy('session_number')->get()
+                    ->each(fn ($s) => $s->update(['session_number' => $s->session_number - 1]));
+
+                if ($course->sessions_count) {
+                    $nuevo = max(0, (int) $course->sessions_count - 1);
+                    $course->update([
+                        'sessions_count' => $nuevo ?: null,
+                        'min_sessions'   => $course->min_sessions ? min((int) $course->min_sessions, max($nuevo, 1)) : $course->min_sessions,
+                    ]);
+                }
+            }
+        });
+
+        return back()->with('success', $numero ? 'Sesión ' . $numero . ' eliminada; las siguientes se recorrieron.' : 'Horario eliminado correctamente');
     }
 
     public function toggle(Course $course, CourseSession $session)
     {
+        if (! $session->tieneHorario()) {
+            return back()->withErrors(['error' => 'Primero edita la sesión ' . $session->session_number . ' para ponerle fecha y hora.']);
+        }
+
         $session->attendance_enabled = !$session->attendance_enabled;
         $session->save();
 
@@ -84,13 +113,13 @@ class CourseSessionController extends Controller
         $end = Carbon::parse($request->end_time);
 
         if ($end <= $start) {
-            return back()->withErrors(['error' => 'La hora fin debe ser mayor a la hora inicio']);
+            return back()->withErrors(['error' => 'La hora fin debe ser mayor a la hora inicio'])->withInput();
         }
 
         $expectedEnd = $start->copy()->addHours($course->hours);
 
         if (!$end->equalTo($expectedEnd)) {
-            return back()->withErrors(['error' => 'La hora fin debe ser exactamente ' . $expectedEnd->format('H:i')]);
+            return back()->withErrors(['error' => 'La hora fin debe ser exactamente ' . $expectedEnd->format('H:i')])->withInput();
         }
 
         $session->update([
@@ -100,7 +129,9 @@ class CourseSessionController extends Controller
             'instructor_name' => $request->instructor_name,
         ]);
 
-        return back()->with('success', 'Horario actualizado correctamente');
+        return back()->with('success', $session->esSesion()
+            ? 'Sesión ' . $session->session_number . ' guardada correctamente'
+            : 'Horario actualizado correctamente');
     }
 
     public function store(Request $request, Course $course)
@@ -116,13 +147,13 @@ class CourseSessionController extends Controller
         $end = Carbon::parse($request->end_time);
 
         if ($end <= $start) {
-            return back()->withErrors(['error' => 'La hora fin debe ser mayor a la hora inicio']);
+            return back()->withErrors(['error' => 'La hora fin debe ser mayor a la hora inicio'])->withInput();
         }
 
         $expectedEnd = $start->copy()->addHours($course->hours);
 
         if (!$end->equalTo($expectedEnd)) {
-            return back()->withErrors(['error' => 'La hora fin debe ser exactamente ' . $expectedEnd->format('H:i')]);
+            return back()->withErrors(['error' => 'La hora fin debe ser exactamente ' . $expectedEnd->format('H:i')])->withInput();
         }
 
         CourseSession::create([
@@ -168,6 +199,8 @@ class CourseSessionController extends Controller
             'type'             => 'nullable|in:abierto,cerrado',
             'min_participants' => 'nullable|integer|min:1',
             'max_participants' => 'nullable|integer|min:1|gte:min_participants',
+            'apply_to'         => 'nullable|array',
+            'apply_to.*'       => 'integer|exists:course_sessions,id',
         ], [
             'max_participants.gte' => 'El máximo de participantes debe ser mayor o igual al mínimo.',
         ]);
@@ -176,7 +209,7 @@ class CourseSessionController extends Controller
         $institutionId = (int) ($data['institution_id'] ?? session('active_institution_id'));
 
         $selections = collect($data['selections'] ?? [])
-            ->only(['institutions', 'departments', 'workstations', 'classifications', 'careers', 'materias'])
+            ->only(['abierto', 'institutions', 'departments', 'workstations', 'classifications', 'careers', 'materias'])
             ->map(fn ($ids) => array_values(array_unique(array_map('intval', $ids))))
             ->all();
 
@@ -184,38 +217,56 @@ class CourseSessionController extends Controller
         $departments = $data['departments'] ?? ($selections['departments'] ?? []);
         $workstations = $data['workstations'] ?? ($selections['workstations'] ?? []);
 
-        $group = DB::transaction(function () use ($session, $data, $institutionId, $selections, $departments, $workstations) {
-            $group = $session->groups()->first();
+        $attributes = [
+            'type'             => $data['type'] ?? 'abierto',
+            'min_participants' => $data['min_participants'] ?? null,
+            'max_participants' => $data['max_participants'] ?? null,
+            'institution_id'   => $institutionId,
+            'filters'          => $selections ?: null,
+        ];
 
-            $attributes = [
-                'type'             => $data['type'] ?? 'abierto',
-                'min_participants' => $data['min_participants'] ?? null,
-                'max_participants' => $data['max_participants'] ?? null,
-                'institution_id'   => $institutionId,
-                'filters'          => $selections ?: null,
-            ];
+        // También se puede aplicar la misma lista a otras sesiones del mismo curso
+        $otras = CourseSession::whereIn('id', $data['apply_to'] ?? [])
+            ->where('course_id', $session->course_id)
+            ->where('id', '!=', $session->id)
+            ->get();
 
-            if ($group) {
-                $group->update($attributes);
-            } else {
-                $group = Group::create($attributes);
-                $group->sessions()->attach($session->id);
+        $group = DB::transaction(function () use ($session, $otras, $attributes, $departments, $workstations, $data) {
+            $group = $this->guardarGrupo($session, $attributes, $departments, $workstations, $data['users'] ?? []);
+            // Cada sesión guarda su propia copia: después se puede ajustar una sin mover las demás
+            foreach ($otras as $otra) {
+                $this->guardarGrupo($otra, $attributes, $departments, $workstations, $data['users'] ?? []);
             }
-
-            $group->departments()->sync(Department::whereIn('id', $departments)->pluck('id'));
-            $group->workstations()->sync(\App\Models\Users\Workstation::whereIn('id', $workstations)->pluck('id'));
-            $group->participants()->sync($data['users'] ?? []);
-
             return $group;
         });
 
-        $message = 'Grupo guardado: ' . $group->participants()->count() . ' participante(s).';
+        $message = 'Grupo guardado: ' . $group->participants()->count() . ' participante(s)'
+            . ($otras->count() ? ', también en ' . $otras->count() . ' sesión(es) más.' : '.');
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'message' => $message]);
         }
 
         return back()->with('success', $message);
+    }
+
+    /** Crea o actualiza el grupo (lista de participantes) de un horario. */
+    private function guardarGrupo(CourseSession $session, array $attributes, array $departments, array $workstations, array $users): Group
+    {
+        $group = $session->groups()->first();
+
+        if ($group) {
+            $group->update($attributes);
+        } else {
+            $group = Group::create($attributes);
+            $group->sessions()->attach($session->id);
+        }
+
+        $group->departments()->sync(Department::whereIn('id', $departments)->pluck('id'));
+        $group->workstations()->sync(\App\Models\Users\Workstation::whereIn('id', $workstations)->pluck('id'));
+        $group->participants()->sync($users);
+
+        return $group;
     }
 
     /**
@@ -624,11 +675,24 @@ public function sessionAttendance(CourseSession $session)
             ->pluck('careers.name', 'academic_profiles.user_id')
         : collect();
 
-    $rows = $participants->map(function ($u) use ($attendanceMap, $esUniversidad, $carreraDe) {
+    // Progreso de cada persona en todas las sesiones del curso (presencial por sesiones)
+    $course = $session->course;
+    $reglas = \App\Services\PresencialProgreso::reglas($course);
+    $progreso = \App\Services\PresencialProgreso::paraRfcs(
+        $course,
+        $participants->map(fn ($u) => $u->RFC ?? $u->rfc ?? '')->merge($attendanceMap->keys())
+    );
+
+    $rows = $participants->map(function ($u) use ($attendanceMap, $esUniversidad, $carreraDe, $progreso, $reglas, $course) {
         $rfc = strtoupper(trim($u->RFC ?? $u->rfc ?? ''));
         $att = $attendanceMap[$rfc] ?? null;
         $hora = $att && $att->attended_at ? Carbon::parse($att->attended_at) : null;
         return [
+            'calificacion'    => $att && ! is_null($att->grade) ? (float) $att->grade : null,
+            'sesion_aprobada' => \App\Services\PresencialProgreso::sesionAprobada($att, $reglas['min_calif']),
+            'progreso'        => $progreso[$rfc] ?? null,
+            'certificado'     => ($progreso[$rfc]['aprobado'] ?? false)
+                ? route('courses.certificate.user', [$course, $u->id]) : null,
             'nombre'  => trim("{$u->nombre} {$u->apellido_paterno} {$u->apellido_materno}"),
             'rfc'     => $rfc ?: 'Sin RFC',
             'area'    => $esUniversidad ? ($carreraDe[$u->id] ?? 'Sin carrera') : (optional($u->department)->name ?? 'Sin departamento'),
@@ -639,16 +703,81 @@ public function sessionAttendance(CourseSession $session)
         ];
     })->sortBy('_orden')->values()->map(function ($r) { unset($r['_orden']); return $r; });
 
+    // Curso abierto: solo se listan quienes asistieron
+    $abierto = $group && ! empty(($group->filters ?? [])['abierto'] ?? null);
+    if ($abierto) {
+        $rows = $rows->where('asistio', true)->values();
+    }
+
     $total = $rows->count();
     $asistieron = $rows->where('asistio', true)->count();
 
+    // Duración del horario (fin - inicio); una sesión aún vacía no tiene duración
+    $duracion = null;
+    if ($session->tieneHorario()) {
+        $minutos = Carbon::parse($session->start_time)->diffInMinutes(Carbon::parse($session->end_time));
+        $duracion = intdiv($minutos, 60) . ' h' . ($minutos % 60 ? ' ' . ($minutos % 60) . ' min' : '');
+    }
+
+    $puedeCalificar = in_array(strtolower((string) session('active_role_name')), ['master', 'gerente_capacitacion', 'docente'], true);
+
     return response()->json([
+        'abierto'     => $abierto,
+        'duracion'    => $duracion,
         'universidad' => $esUniversidad,
         'total'       => $total,
         'asistieron'  => $asistieron,
         'porcentaje'  => $total ? round($asistieron * 100 / $total, 1) : 0,
         'rows'        => $rows,
         'pdf_url'     => route('groups.export.pdf', $session->id),
+        // Sesiones y calificaciones
+        'sesion'          => $session->session_number,
+        'tiene_horario'   => $session->tieneHorario(),
+        'total_sesiones'  => $reglas['total'],
+        'min_sesiones'    => $reglas['min_sesiones'],
+        'min_calif'       => $reglas['min_calif'],
+        'puede_calificar' => $puedeCalificar,
+        'calificar_url'   => route('sessions.grades.store', $session->id),
+    ]);
+}
+
+/**
+ * Guarda las calificaciones (0 a 100) de quienes asistieron a un horario/sesión.
+ * Recibe: grades = { RFC: calificación | null }
+ */
+public function saveGrades(Request $request, CourseSession $session)
+{
+    if (! in_array(strtolower((string) session('active_role_name')), ['master', 'gerente_capacitacion', 'docente'], true)) {
+        abort(403, 'No tienes permiso para capturar calificaciones.');
+    }
+
+    $data = $request->validate([
+        'grades'   => 'required|array',
+        'grades.*' => 'nullable|numeric|min:0|max:100',
+    ], [
+        'grades.*.numeric' => 'Las calificaciones deben ser números.',
+        'grades.*.min'     => 'Las calificaciones no pueden ser menores a 0.',
+        'grades.*.max'     => 'Las calificaciones no pueden ser mayores a 100.',
+    ]);
+
+    $guardadas = 0;
+    foreach ($data['grades'] as $rfc => $grade) {
+        // Solo se califica a quien asistió (tiene registro de asistencia en este horario)
+        $vacia = is_null($grade) || $grade === '';
+        $filas = DB::table('course_session_attendances')
+            ->where('course_session_id', $session->id)
+            ->whereRaw('UPPER(TRIM(rfc)) = ?', [strtoupper(trim((string) $rfc))])
+            ->update([
+                'grade'      => $vacia ? null : round((float) $grade, 2),
+                'updated_at' => now(),
+            ]);
+        // El mensaje cuenta solo a quienes quedaron con calificación
+        $guardadas += $vacia ? 0 : $filas;
+    }
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Calificaciones guardadas (' . $guardadas . ').',
     ]);
 }
 }

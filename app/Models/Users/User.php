@@ -192,8 +192,9 @@ class User extends Authenticatable
 
     public function courses()
     {
-        return $this->belongsToMany(Course::class, 'course_user');
-        return $this->belongsToMany(Course::class)->withPivot('progress', 'started_at');
+        // Antes había dos "return" y el primero no traía el progreso: la vista siempre leía 0
+        // y el examen final nunca se desbloqueaba. Ahora trae progress y started_at.
+        return $this->belongsToMany(Course::class, 'course_user')->withPivot('progress', 'started_at');
     }
 
     /** Clases (horarios) en las que el alumno está inscrito. */

@@ -87,7 +87,7 @@ class CoursePolicy
      */
     public function create(User $user): bool
     {
-        return $user->hasAnyActiveRole(['master', 'docente']);
+        return $user->hasAnyActiveRole(['master', 'docente', 'gerente_capacitacion']);
     }
 
     /**
@@ -101,8 +101,9 @@ class CoursePolicy
             return false;
         }
         
-        // El 'before' ya maneja al 'master', así que solo comprobamos 'docente'
-        return $user->hasActiveRole('docente')
+        // El 'before' ya maneja al 'master'. El docente y el gerente de capacitación
+        // solo pueden con los cursos que ellos crearon.
+        return $user->hasAnyActiveRole(['docente', 'gerente_capacitacion'])
             ? $course->instructor_id == $user->id
             : false;
     }
@@ -118,8 +119,9 @@ class CoursePolicy
             return false;
         }
 
-        // El 'before' ya maneja al 'master', así que solo comprobamos 'docente'
-        return $user->hasActiveRole('docente')
+        // El 'before' ya maneja al 'master'. El docente y el gerente de capacitación
+        // solo pueden con los cursos que ellos crearon.
+        return $user->hasAnyActiveRole(['docente', 'gerente_capacitacion'])
             ? $course->instructor_id == $user->id
             : false;
     }

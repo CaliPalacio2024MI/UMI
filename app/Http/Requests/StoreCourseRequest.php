@@ -49,10 +49,15 @@ class StoreCourseRequest extends FormRequest
             'workstation_id' => 'nullable|exists:workstations,id',
             'guide_material' => 'nullable|file|mimes:pdf,doc,docx,ppt,pptx|max:40960',
             'cert_bg_image' => 'nullable|image|mimes:jpeg,png,jpg|max:20480',
-            'cert_sig_1_image' => 'nullable|image|mimes:png|max:10240',
-            'cert_sig_2_image' => 'nullable|image|mimes:png|max:10240',
+            'cert_sig_1_image' => 'nullable|image|mimes:png,jpg,jpeg|max:10240',
+            'cert_sig_2_image' => 'nullable|image|mimes:png,jpg,jpeg|max:10240',
             'cert_sig_1_name' => 'nullable|string|max:100',
             'cert_sig_2_name' => 'nullable|string|max:100',
+
+            //  PRESENCIAL POR SESIONES
+            'sessions_count' => 'nullable|integer|min:1|max:60|required_if:modality,presencial',
+            'min_sessions' => 'nullable|integer|min:1|max:60|required_if:modality,presencial',
+            'min_grade' => 'nullable|integer|min:0|max:100|required_if:modality,presencial',
 
             //  CAMPOS PARA HÍBRIDOS
             'selected_courses' => 'nullable|array|required_if:modality,hibrida',
@@ -95,6 +100,13 @@ class StoreCourseRequest extends FormRequest
             // Híbridos
             'selected_courses.required_if' => 'Debes seleccionar al menos un curso para la modalidad híbrida',
             'selected_courses.*.exists' => 'Uno de los cursos seleccionados no existe',
+            'sessions_count.required_if' => 'Indica el número de sesiones del curso presencial.',
+            'sessions_count.min' => 'El curso debe tener al menos 1 sesión.',
+            'sessions_count.max' => 'El curso puede tener máximo 60 sesiones.',
+            'min_sessions.required_if' => 'Indica el mínimo de sesiones aprobadas.',
+            'min_sessions.min' => 'El mínimo de sesiones aprobadas debe ser al menos 1.',
+            'min_grade.required_if' => 'Indica la calificación mínima aprobatoria por sesión.',
+            'min_grade.max' => 'La calificación mínima no puede ser mayor a 100.',
             'virtual_percentage.required_if' => 'El porcentaje virtual es requerido para cursos híbridos',
             'presencial_percentage.required_if' => 'El porcentaje presencial es requerido para cursos híbridos',
             'virtual_percentage.integer' => 'El porcentaje virtual debe ser un número entero',
@@ -119,8 +131,10 @@ class StoreCourseRequest extends FormRequest
             'guide_material.max' => 'El material de guía no debe superar los 40MB',
             'cert_bg_image.image' => 'El fondo del certificado debe ser una imagen',
             'cert_bg_image.mimes' => 'El fondo del certificado debe ser JPG, JPEG o PNG',
-            'cert_sig_1_image.mimes' => 'La firma debe ser en formato PNG',
-            'cert_sig_2_image.mimes' => 'La firma debe ser en formato PNG',
+            'cert_sig_1_image.mimes' => 'La firma 1 debe ser una imagen PNG o JPG.',
+            'cert_sig_1_image.image' => 'La firma 1 debe ser una imagen PNG o JPG.',
+            'cert_sig_2_image.mimes' => 'La firma 2 debe ser una imagen PNG o JPG.',
+            'cert_sig_2_image.image' => 'La firma 2 debe ser una imagen PNG o JPG.',
         ];
     }
 
@@ -134,6 +148,11 @@ class StoreCourseRequest extends FormRequest
             $this->merge([
                 'hours' => null // Se calculará automáticamente en el controlador
             ]);
+        }
+
+        // Los datos de sesiones solo aplican a presencial
+        if ($this->modality !== 'presencial') {
+            $this->merge(['sessions_count' => null, 'min_sessions' => null, 'min_grade' => null]);
         }
     }
 
@@ -154,6 +173,14 @@ class StoreCourseRequest extends FormRequest
                         'La suma de los porcentajes virtual y presencial debe ser 100%'
                     );
                 }
+            }
+
+            // Presencial: el mínimo de sesiones aprobadas no puede ser mayor que el número de sesiones
+            if ($this->modality === 'presencial' && (int) $this->min_sessions > (int) $this->sessions_count) {
+                $validator->errors()->add(
+                    'min_sessions',
+                    'El mínimo de sesiones aprobadas no puede ser mayor que el número de sesiones.'
+                );
             }
 
             // Validación para presenciales y virtuales: hours es requerido

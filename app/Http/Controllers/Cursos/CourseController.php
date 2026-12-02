@@ -65,7 +65,7 @@ class CourseController extends Controller
         $activeRoleName = session('active_role_name');
 
         // CORREGIDO: Usar la variable correcta y filtrada
-        $course = Course::with('instructor', 'institution')
+        $course = Course::with('instructor', 'institution', 'parentHybridCourses:id,title')
             ->where(function ($q) use ($activeInstitutionId) {
                 // Cursos creados en esta unidad o marcados también para ella
                 $q->where('institution_id', $activeInstitutionId);
@@ -73,11 +73,16 @@ class CourseController extends Controller
                     $q->orWhereHas('institutions', fn ($i) => $i->where('institutions.id', $activeInstitutionId));
                 }
             })
+            // Anfitrión / alumno: solo los cursos a los que está invitado o inscrito
+            // (misma regla que "Mis Reconocimientos"; revisión del 2 de diciembre)
+            ->when(! in_array($activeRoleName, ['master', 'docente', 'gerente_capacitacion', 'gerente_th'], true), function ($q) use ($activeInstitutionId) {
+                $q->whereIn('id', \App\Services\Certificados::cursosDe(Auth::user(), $activeInstitutionId)->pluck('id'));
+            })
             ->latest()
             ->paginate(12);
 
         // Para roles específicos, mostrar información adicional
-        $canManageCourses = in_array($activeRoleName, ['master', 'docente']);
+        $canManageCourses = in_array($activeRoleName, ['master', 'docente', 'gerente_capacitacion']);
 
         return view('layouts.Cursos.index', compact('course', 'canManageCourses'));
     }
@@ -219,6 +224,9 @@ public function store(StoreCourseRequest $request): RedirectResponse
     // Crear el curso
     $course = Course::create($courseData);
 
+    // Presencial: dejar listas las sesiones vacías (Sesión 1, Sesión 2…)
+    $course->syncSessionSlots();
+
     // Guardar las propiedades donde aparecerá el curso
     if (\Illuminate\Support\Facades\Schema::hasTable('course_institution')) {
         $course->institutions()->sync($unitIds);
@@ -310,15 +318,18 @@ public function store(StoreCourseRequest $request): RedirectResponse
     ]);
 
     // Redirección según modalidad
-    // Presencial e híbrido: llevar directo a registrar sus horarios
+    // Presencial: llevar directo a sus horarios
     if ($course->modality === 'presencial') {
         return redirect()->route('courses.sessions.index', $course)
-            ->with('success', 'Curso creado exitosamente. Ahora registra sus horarios.');
+            ->with('success', $course->sessions_count
+                ? 'Curso creado con ' . $course->sessions_count . ' sesión(es).'
+                : 'Curso creado exitosamente. Ahora registra sus horarios.');
     }
 
+    // Híbrido: no lleva horarios; se queda en la lista de cursos
     if ($course->modality === 'hibrida') {
-        return redirect()->route('courses.sessions.index', $course)
-            ->with('success', 'Curso híbrido creado exitosamente con ' . ($course->hybridCourses()->count() ?? 0) . ' cursos afiliados. Ahora registra sus horarios.');
+        return redirect()->route('Cursos.index')
+            ->with('success', 'Curso híbrido creado con ' . $course->hybridCourses()->count() . ' curso(s).');
     }
 
     return redirect()->route('course.topic.create', ['course' => $course->id])
@@ -334,6 +345,14 @@ public function store(StoreCourseRequest $request): RedirectResponse
         $course->load('topics.subtopics.activities', 'topics.activities', 'finalExam');
 
         $user = Auth::user();
+
+        // Anfitrión / alumno: solo entra a los cursos a los que está invitado o inscrito
+        $rolActivo = session('active_role_name');
+        if ($user && ! in_array($rolActivo, ['master', 'docente', 'gerente_capacitacion', 'gerente_th'], true)
+            && ! \App\Services\Certificados::cursosDe($user, session('active_institution_id'))->contains('id', $course->id)) {
+            return redirect()->route('Cursos.index')->with('error', 'No tienes acceso a ese curso.');
+        }
+
         $departments = Department::with('workstations')->get();
 
         $course->load([
@@ -438,6 +457,17 @@ public function store(StoreCourseRequest $request): RedirectResponse
             }
         }
 
+        // Curso VIRTUAL ya terminado (hizo el examen final): el participante ya no vuelve
+        // a los temas; solo ve su resultado y sus respuestas (revisión del 2 de diciembre).
+        if ($course->modality === 'virtual' && $finalExamData && $user && ! $this->gestionaCurso($user, $course)) {
+            return view('layouts.Cursos.virtual_resultado', [
+                'course'   => $course,
+                'examen'   => $finalExamActivity,
+                'resultado'=> $finalExamData,
+                'estado'   => \App\Services\Certificados::estado($course, $user),
+            ]);
+        }
+
         $topics = $course->topics;
 
         $periods = $course->periods;
@@ -468,6 +498,16 @@ public function store(StoreCourseRequest $request): RedirectResponse
             'hybridCourses',
             'periods'
         ));
+    }
+
+    /**
+     * ¿La persona administra este curso? (misma regla que la vista del curso)
+     */
+    private function gestionaCurso($user, Course $course): bool
+    {
+        return $user->can('update', $course)
+            || $user->hasAnyActiveRole(['master', 'gerente_th'])
+            || ($user->hasActiveRole('gerente_capacitacion') && (int) $course->instructor_id === (int) $user->id);
     }
 
     /**
@@ -605,6 +645,12 @@ public function update(Request $request, Course $course): RedirectResponse
 
         'virtual_percentage' => 'nullable|integer|min:0|max:100',
         'presencial_percentage' => 'nullable|integer|min:0|max:100',
+
+        // Presencial por sesiones
+        'sessions_count' => 'nullable|integer|min:1|max:60|required_if:modality,presencial',
+        'min_sessions' => 'nullable|integer|min:1|max:60|lte:sessions_count|required_if:modality,presencial',
+        'min_grade' => 'nullable|integer|min:0|max:100|required_if:modality,presencial',
+
         'selected_courses' => 'nullable|array',
         'selected_courses.*' => 'exists:courses,id',
 
@@ -616,7 +662,30 @@ public function update(Request $request, Course $course): RedirectResponse
         'department_id' => 'nullable|exists:departments,id',
         'workstation_id' => 'nullable|exists:workstations,id',
 
+    ], [
+        'sessions_count.required_if' => 'Indica el número de sesiones del curso presencial.',
+        'min_sessions.required_if' => 'Indica el mínimo de sesiones aprobadas.',
+        'min_sessions.lte' => 'El mínimo de sesiones aprobadas no puede ser mayor que el número de sesiones.',
+        'min_grade.required_if' => 'Indica la calificación mínima aprobatoria por sesión.',
+        'min_grade.max' => 'La calificación mínima no puede ser mayor a 100.',
     ]);
+
+    // La ponderación solo aplica a híbridos y debe sumar 100 %
+    if ($request->modality === 'hibrida') {
+        if ((int) $request->virtual_percentage + (int) $request->presencial_percentage !== 100) {
+            return back()->withErrors(['virtual_percentage' => 'Virtual + Presencial debe sumar 100 %.'])->withInput();
+        }
+    } else {
+        $validatedData['virtual_percentage'] = null;
+        $validatedData['presencial_percentage'] = null;
+    }
+
+    // Los datos de sesiones solo aplican a presencial
+    if ($request->modality !== 'presencial') {
+        $validatedData['sessions_count'] = null;
+        $validatedData['min_sessions'] = null;
+        $validatedData['min_grade'] = null;
+    }
 
     // NO actualizar institution_id desde el request
     unset($validatedData['institution_id']);
@@ -646,6 +715,9 @@ public function update(Request $request, Course $course): RedirectResponse
 
     // ACTUALIZAR CURSO
     $course->update($validatedData);
+
+    // Presencial: crear las sesiones que falten (o quitar las sobrantes vacías)
+    $sesionesConDatos = $course->syncSessionSlots();
 
     // Propiedades donde aparece el curso
     if (\Illuminate\Support\Facades\Schema::hasTable('course_institution') && $request->has('institution_ids')) {
@@ -694,7 +766,8 @@ if (
 }
 
     return redirect()->route('Cursos.index')
-        ->with('success', 'Curso actualizado exitosamente.');
+        ->with('success', 'Curso actualizado exitosamente.'
+            . ($sesionesConDatos ? ' Nota: ' . $sesionesConDatos . ' sesión(es) arriba del nuevo número no se quitaron porque ya tienen información; elimínalas desde Horarios si ya no se usan.' : ''));
 }
 
     public function updateWelcome(Request $request, Course $course)
@@ -819,16 +892,71 @@ if (
         ]);
     }
 
+    /**
+     * ¿Puede ver/descargar los certificados de las personas de este curso?
+     * Master y Gerente de Talento Humano (consulta): todos. Docente y Gerente de Capacitación: sus cursos.
+     */
+    private function puedeVerCertificadosDe(Course $course): bool
+    {
+        $user = Auth::user();
+        if (! $course->isAvailableIn(session('active_institution_id'))) {
+            return false;
+        }
+        if ($user->hasAnyActiveRole(['master', 'gerente_th']) || $user->can('update', $course)) {
+            return true;
+        }
+        return $user->hasActiveRole('gerente_capacitacion') && (int) $course->instructor_id === (int) $user->id;
+    }
+
+    /** Descarga el certificado de presencial o híbrido si la persona ya aprobó. */
+    private function descargarCertificado(Course $course, $user, string $volver)
+    {
+        $estado = \App\Services\Certificados::estado($course, $user);
+
+        if (! $estado['aprobado']) {
+            $msg = $course->modality === 'hibrida'
+                ? 'Aún no aprueba todos los cursos del híbrido (' . $estado['detalle'] . ').'
+                : 'Aún no aprueba el curso' . ($estado['detalle'] ? ' (' . $estado['detalle'] . ').' : '.');
+            return redirect($volver)->with('error', $msg);
+        }
+
+        return \App\Services\Certificados::pdf($course, $user, $estado);
+    }
+
+    /** Quien administra o consulta el curso descarga el certificado de un participante que ya aprobó. */
+    public function certificadoParticipante(Course $course, \App\Models\Users\User $user)
+    {
+        abort_unless($this->puedeVerCertificadosDe($course), 403, 'No autorizado.');
+
+        if ($course->modality === 'virtual') {
+            $estado = \App\Services\Certificados::estado($course, $user);
+            if (! $estado['aprobado']) {
+                return redirect()->route('courses.certificates.index')->with('error', 'La persona aún no termina el examen final.');
+            }
+            return \App\Services\Certificados::pdf($course, $user, $estado);
+        }
+
+        $volver = $course->modality === 'presencial'
+            ? route('courses.sessions.index', $course)
+            : route('courses.certificates.index');
+        return $this->descargarCertificado($course, $user, $volver);
+    }
+
     public function showCertificate(Course $course)
     {
         $user = Auth::user();
+
+        // Presencial (mínimo de sesiones) e híbrido (todos sus cursos aprobados)
+        if (in_array($course->modality, ['presencial', 'hibrida'], true)) {
+            return $this->descargarCertificado($course, $user, route('course.show', $course));
+        }
 
         // 1. Buscar el examen final del curso
         $finalExam = $course->finalExam;
 
         if (!$finalExam) {
             return redirect()->route('course.show', $course)
-                ->with('error', 'Este curso no tiene certificado disponible.');
+                ->with('error', 'Este curso no tiene reconocimiento disponible.');
         }
 
         // 2. Verificar si el usuario completó ese examen específico
@@ -840,7 +968,7 @@ if (
         // 3. Validar (puedes añadir validación de puntaje mínimo aquí si quieres, ej: score >= 60)
         if (!$completion) {
             return redirect()->route('course.show', $course)
-                ->with('error', 'Debes completar el examen final para ver el certificado.');
+                ->with('error', 'Debes completar el examen final para ver tu reconocimiento.');
         }
 
         // ---------------------------------------------------------
@@ -876,39 +1004,63 @@ if (
         // ---------------------------------------------------------
 
         // Creamos un nombre de archivo limpio para evitar caracteres raros
-        $filename = 'Certificado_' . Str::slug($course->title) . '_' . Str::slug($user->nombre . ' ' . $user->apellido_paterno) . '.pdf';
+        $filename = 'Reconocimiento_' . Str::slug($course->title) . '_' . Str::slug($user->nombre . ' ' . $user->apellido_paterno) . '.pdf';
         return $pdf->download($filename);
     }
 
     /**
      * Muestra la lista de certificados obtenidos por el usuario.
      */
+    /**
+     * Página "Certificados" (menú Cursos).
+     *  - Anfitrión / alumno: todos sus cursos con avance, estado y su certificado cuando aprueba.
+     *  - Master, Gerente de Capacitación y Docente: certificados emitidos de los cursos que gestionan.
+     *  - Gerente de Talento Humano: lo mismo, solo consulta.
+     */
     public function myCertificates()
     {
+        // Página "Mis Reconocimientos" (reunión 23 nov):
+        //  - Anfitrión / alumno: sus cursos con avance, estado y su reconocimiento al aprobar.
+        //  - Master, Gerente de Capacitación, Docente (y Gerente de TH, solo consulta):
+        //      * Reconocimientos emitidos: una fila por persona; al dar clic se despliegan sus cursos.
+        //      * Cursos: estadística por curso (participantes, avance, aprobados, % de aprobación).
         $user = Auth::user();
-        $activeInstitutionId = session('active_institution_id'); // <--- 1. Obtenemos el contexto actual
+        $inst = session('active_institution_id');
+        $C = \App\Services\Certificados::class;
 
-        $certificates = $user->completions()
-            ->where('completable_type', Activities::class)
-            ->with('completable.course') // Cargar curso para ver su institución
-            ->get()
-            ->filter(function ($completion) use ($activeInstitutionId) {
+        $gestiona = $user->hasAnyActiveRole(array_merge($C::ROLES_GESTION, $C::ROLES_CONSULTA));
+        $esUniversidad = app(\App\Http\Controllers\Cursos\CourseSessionController::class)
+            ->isUniversity(\App\Models\Users\Institution::find((int) $inst));
 
-                // Verificaciones de seguridad (que exista la actividad y el curso)
-                if (!$completion->completable || !$completion->completable->course) {
-                    return false;
-                }
+        $misCursos = collect();
+        $personas = collect();
+        $cursosStats = collect();
 
-                // A. Que sea examen final
-                $isFinalExam = $completion->completable->is_final_exam;
+        if (! $gestiona) {
+            $misCursos = $C::cursosDe($user, $inst)->map(fn ($c) => ['curso' => $c] + $C::estado($c, $user));
+        } else {
+            $cursosGestion = $C::cursosQueGestiona($user, $inst);
+            $cursosStats = $C::estadisticaCursos($cursosGestion);
 
-                // B. Que pertenezca a la institución activa actualmente
-                $isSameInstitution = $completion->completable->course->institution_id == $activeInstitutionId;
+            // Reconocimientos emitidos agrupados por persona
+            $emitidos = $cursosStats->flatMap(fn ($c) => $c['filas']
+                ->where('aprobado', true)
+                ->map(fn ($f) => $f + ['curso' => $c['curso']]));
+            $perfiles = $C::perfiles($emitidos->pluck('persona'), $esUniversidad);
+            $personas = $emitidos->groupBy(fn ($r) => $r['persona']->id)->map(function ($grupo) use ($perfiles, $C) {
+                $persona = $grupo->first()['persona'];
+                return [
+                    'persona' => $persona,
+                    'nombre'  => $C::nombre($persona),
+                    'perfil'  => $perfiles[$persona->id] ?? ['area' => '—', 'puesto' => '—'],
+                    'cursos'  => $grupo->sortByDesc(fn ($r) => optional($r['fecha'])->timestamp ?? 0)->values(),
+                ];
+            })->sortBy(fn ($p) => mb_strtolower($p['nombre']))->values();
+        }
 
-                return $isFinalExam && $isSameInstitution;
-            });
+        $tab = request('tab') === 'cursos' ? 'cursos' : 'emitidos';
 
-        return view('layouts.Cursos.certificates_list', compact('certificates'));
+        return view('layouts.Cursos.certificates_list', compact('misCursos', 'personas', 'cursosStats', 'gestiona', 'esUniversidad', 'tab'));
     }
 
     /**

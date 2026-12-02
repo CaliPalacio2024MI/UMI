@@ -731,7 +731,8 @@ if (!$institutionIds->contains($primaryInstitutionId)) {
                 $item->roles()->attach($role_id, ['institution_id' => $institution_id]);
 
                 // Propiedades extra habilitadas para el usuario (además de la principal).
-                $this->syncExtraUserInstitutions($request, $item, (int) $institution_id, (int) $role_id);
+                // Al editar, las propiedades que se desmarcan se le quitan.
+                $this->syncExtraUserInstitutions($request, $item, (int) $institution_id, (int) $role_id, true);
 
                 
                 $roleName = $selectedRole->name;
@@ -1165,19 +1166,17 @@ if (!$institutionIds->contains($primaryInstitutionId)) {
     /**
      * Habilita propiedades EXTRA a un usuario (además de la principal).
      * Recibe institution_access[] del formulario. En contexto de propiedad nunca
-     * permite la universidad. Es aditivo (no quita accesos existentes).
+     * permite la universidad. Al crear solo agrega; al editar ($quitarDesmarcadas)
+     * también le quita las propiedades que se desmarcaron en el formulario.
      */
-    private function syncExtraUserInstitutions(Request $request, User $user, int $primaryInstitutionId, int $roleId): void
+    private function syncExtraUserInstitutions(Request $request, User $user, int $primaryInstitutionId, int $roleId, bool $quitarDesmarcadas = false): void
     {
         $extra = $request->input('institution_access', []);
         if (! is_array($extra)) {
-            return;
+            $extra = [];
         }
 
         $extraIds = array_values(array_unique(array_filter(array_map('intval', $extra))));
-        if (empty($extraIds)) {
-            return;
-        }
 
         // En contexto de propiedad no se puede habilitar la universidad.
         $activeInstitution = Institution::find(session('active_institution_id'));
@@ -1189,7 +1188,7 @@ if (!$institutionIds->contains($primaryInstitutionId)) {
             $query->where('is_universidad', false)
                   ->where('name', '!=', 'Universidad Mundo Imperial');
         }
-        $allowedIds = $query->pluck('id')->all();
+        $allowedIds = $extraIds ? $query->pluck('id')->all() : [];
 
         foreach ($allowedIds as $instId) {
             $instId = (int) $instId;
@@ -1206,6 +1205,41 @@ if (!$institutionIds->contains($primaryInstitutionId)) {
             if (! $already) {
                 $user->roles()->attach($roleId, ['institution_id' => $instId, 'is_active' => true]);
             }
+        }
+
+        // Editar: quitar las propiedades extra que se desmarcaron.
+        // Solo si el formulario mandó la lista, y solo las que el formulario podía mostrar
+        // (en una propiedad no se ve la universidad, así que esa no se toca).
+        if (! $quitarDesmarcadas || ! $request->boolean('institution_access_sent')) {
+            return;
+        }
+
+        $visibles = Institution::query();
+        if (! $isUniversityContext) {
+            $visibles->where('is_universidad', false)
+                     ->where('name', '!=', 'Universidad Mundo Imperial');
+        }
+        $visiblesIds = $visibles->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $conservar = array_map('intval', $allowedIds);
+
+        // Se buscan en las dos tablas: propiedades del usuario y roles por propiedad
+        // (hay usuarios que tienen la propiedad solo en una de las dos).
+        $quitar = $user->institutions()->pluck('institutions.id')
+            ->merge(DB::table('user_roles_institution')
+                ->where('user_id', $user->id)->pluck('institution_id'))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->filter(fn ($id) => $id !== $primaryInstitutionId
+                && in_array($id, $visiblesIds, true)
+                && ! in_array($id, $conservar, true))
+            ->values();
+
+        foreach ($quitar as $instId) {
+            $user->institutions()->detach($instId);
+            DB::table('user_roles_institution')
+                ->where('user_id', $user->id)
+                ->where('institution_id', $instId)
+                ->delete();
         }
     }
 

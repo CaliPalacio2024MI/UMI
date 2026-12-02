@@ -166,10 +166,12 @@
                         <a href="{{ route('Cursos.index') }}">Cursos Disponibles</a>
                     </li>
 
-                    {{-- Opción 2: Mis Certificados (Nueva Ruta) --}}
+                    {{-- Opción 2: Mis Reconocimientos (antes "certificados"; reunión 23 nov) --}}
                     <li class="{{ request()->routeIs('courses.certificates.index') ? 'active-submenu' : '' }}">
-                        <a href="{{ route('courses.certificates.index') }}">Mis Certificados</a> 
+                        <a href="{{ route('courses.certificates.index') }}">Mis Reconocimientos</a> 
                     </li>
+                    {{-- Bibliotecas y Estadísticas: solo quien arma cursos (el anfitrión/alumno no los ve) --}}
+                    @if($isMaster || $isDocenteGroup)
                     {{--Boton bilbioteca de temas--}}
                     <li>
                         <a href="{{ route('templates.index') }}">
@@ -182,6 +184,13 @@
                             <span>Biblioteca de subtemas</span>
                         </a>
                     </li>
+                    @endif
+                    {{-- Estadísticas generales de cursos (reunión 1 dic); el gerente de TH también la consulta --}}
+                    @if($isMaster || $isDocenteGroup || $user->hasActiveRole('gerente_th'))
+                    <li class="{{ request()->routeIs('courses.estadisticas*') ? 'active-submenu' : '' }}">
+                        <a href="{{ route('courses.estadisticas') }}">Estadísticas</a>
+                    </li>
+                    @endif
 
                 </ul>
             </li>

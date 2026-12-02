@@ -34,6 +34,16 @@ return [
         ],
     ],
 
+    // Voz de las tortuguitas (opcional). Sin llave, la página usa la voz del navegador.
+    'elevenlabs' => [
+        'key' => env('ELEVENLABS_API_KEY'),
+        'model' => env('ELEVENLABS_MODEL', 'eleven_multilingual_v2'),
+        'voices' => [
+            env('ELEVENLABS_VOICE_TOBY', 'iHfvoHbLYn9aHUcsmJuC'),
+            env('ELEVENLABS_VOICE_MELY', 'VSim0Box4DjqUmOLLAd8'),
+        ],
+    ],
+
     'external_api' => [
         'access_key' => env('EXTERNAL_API_ACCESS_KEY'),
         'secret_key' => env('EXTERNAL_API_SECRET_KEY'),

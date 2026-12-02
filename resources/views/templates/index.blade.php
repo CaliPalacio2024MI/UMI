@@ -6,7 +6,7 @@
 @vite(['resources/css/Cursos/topic.css', 'resources/js/app.js'])
 
 @section('content')
-<div class="topics-container">
+<div class="topics-container topics-library">
 
     {{-- Mensaje de éxito --}}
     @if (session('success'))
@@ -32,8 +32,9 @@
                     <h3>Añadir Nuevo Tema</h3>
                 </div>
 
-                <form method="POST" action="{{ route('templates.store') }}" enctype="multipart/form-data">
+                <form method="POST" action="{{ route('templates.store') }}" enctype="multipart/form-data" class="umi-narration-form">
                     @csrf
+                    <div class="topics-library-form-scroll">
                     <div class="form-group">
                         <label for="title">Título del Tema</label>
                         <input type="text" name="title" id="title" class="form-control" required>
@@ -45,8 +46,16 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="file">Adjuntar Archivo (PDF o Video)</label>
-                        <input type="file" name="file" id="file" class="form-control">
+                        <label for="file">Material adjunto (PDF o video) — Opcional</label>
+                        <input type="file" name="file" id="file" class="form-control" accept=".pdf,.mp4,.doc,.docx">
+                    </div>
+
+                    @include('partials.narration-selectors', [
+                        'prefix' => 'topic-template',
+                        'selectedInstructors' => ['none'],
+                        'selectedVoices' => ['none']
+                    ])
+
                     </div>
 
                     <div class="form-actions">
@@ -67,7 +76,20 @@
                     <div class="topic-item shadow-sm" style="background: white; padding: 15px; border-radius: 10px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #eee;">
                         
                         <div class="topic-info">
-                            <h4 style="margin: 0; color: #333; font-weight: bold;">{{ $template->title }}</h4>
+                            <h4 style="margin: 0; color: #333; font-weight: bold;">{{ $template->title }}</h4>{{-- Configuración independiente guardada en la plantilla --}}
+                            @php
+                                $narration = \App\Support\NarrationSelection::fromModel($template);
+                                $instructorNames = ['toby' => 'Toby', 'meli' => 'Meli', 'instructor_male' => 'Instructor masculino', 'instructor_female' => 'Instructor femenino', 'none' => 'Sin instructor'];
+                                $voiceNames = ['toby' => 'Voz de Toby', 'meli' => 'Voz de Meli', 'male' => 'Voz masculina', 'female' => 'Voz femenina', 'none' => 'Sin voz'];
+                            @endphp
+                            <div class="umi-selection-summary">
+                                @foreach($narration['instructors'] as $selectedInstructor)
+                                    <span class="umi-narration-chip">{{ $instructorNames[$selectedInstructor] ?? $selectedInstructor }}</span>
+                                @endforeach
+                                @foreach($narration['voices'] as $selectedVoice)
+                                    <span class="umi-narration-chip voice">{{ $voiceNames[$selectedVoice] ?? $selectedVoice }}</span>
+                                @endforeach
+                            </div>
                             <p style="margin: 5px 0 0; color: #666; font-size: 0.9rem;">
                                 {{ Str::limit($template->description, 100) }}
                             </p>
@@ -96,4 +118,6 @@
         </div>
     </div>
 </div>
+
+@include('partials.narration-validation')
 @endsection
