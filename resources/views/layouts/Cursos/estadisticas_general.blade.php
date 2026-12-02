@@ -47,6 +47,7 @@
     @else
         {{-- Filtros: se aplican a los recuadros, las gráficas, la tabla y el Excel --}}
         <form method="GET" action="{{ route('courses.estadisticas') }}" class="est-filtros">
+          <div class="est-fila-filtros">
             <label class="est-buscar">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="search" name="q" value="{{ $filtros['q'] }}" placeholder="Buscar curso o participante" aria-label="Buscar curso o participante">
@@ -68,12 +69,15 @@
                 <option value="con" @selected($filtros['part'] === 'con')>Con participantes</option>
                 <option value="sin" @selected($filtros['part'] === 'sin')>Sin participantes</option>
             </select>
+          </div>
+          <div class="est-fila-filtros">
             <label class="est-fecha">Desde <input type="date" name="desde" value="{{ $filtros['desde'] }}"></label>
             <label class="est-fecha">Hasta <input type="date" name="hasta" value="{{ $filtros['hasta'] }}"></label>
             <button type="submit" class="est-btn">Filtrar</button>
             @if($hayFiltros)
                 <a href="{{ route('courses.estadisticas') }}" class="est-btn est-btn-sec">Limpiar</a>
             @endif
+          </div>
         </form>
 
         @if($cursos->isEmpty())
@@ -141,7 +145,11 @@
             </div>
             <div class="est-graf">
                 <h3>Estado de los participantes</h3>
-                <div class="est-lienzo est-lienzo-dona"><canvas id="grafEstados" aria-label="Estado de los participantes"></canvas></div>
+                @if(array_sum($graf['estados']) === 0)
+                    <p class="est-graf-vacia">Aún no hay participantes.</p>
+                @else
+                    <div class="est-lienzo est-lienzo-dona"><canvas id="grafEstados" aria-label="Estado de los participantes"></canvas></div>
+                @endif
             </div>
             <div class="est-graf">
                 <h3>Cursos por modalidad</h3>
@@ -166,7 +174,8 @@
     .est-card-value { display:block; font-size:1.8rem; color:#1e293b; margin-top:4px; }
     .est-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
     .est-chips span { font-size:.75rem; color:#475569; background:#f1f5f9; border-radius:99px; padding:2px 8px; }
-    .est-filtros { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:16px; }
+    .est-filtros { display:flex; flex-direction:column; gap:10px; margin-bottom:16px; }
+    .est-fila-filtros { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
     .est-fecha { display:flex; align-items:center; gap:6px; margin:0; font-size:.85rem; color:#475569; }
     .est-fecha input { border:1px solid #cfd8e6; border-radius:8px; padding:7px 8px; background:#fff; }
     .est-btn { border:0; border-radius:8px; padding:9px 18px; background:#2f4b7c; color:#fff !important; font-weight:700; text-decoration:none; cursor:pointer; }
@@ -179,7 +188,7 @@
     .est-graf-vacia { color:#94a3b8; margin:30px 0; text-align:center; }
     @media (max-width: 1100px) { .est-graficas { grid-template-columns:1fr 1fr; } .est-graf-ancha { grid-column:1 / -1; } }
     @media (max-width: 700px) { .est-graficas { grid-template-columns:1fr; } }
-    .est-buscar { flex:1 1 260px; display:flex; align-items:center; gap:8px; border:1px solid #cfd8e6; border-radius:8px; padding:0 10px; background:#fff; margin:0; }
+    .est-buscar { flex:1 1 320px; display:flex; align-items:center; gap:8px; border:1px solid #cfd8e6; border-radius:8px; padding:0 10px; background:#fff; margin:0; }
     .est-buscar i { color:#94a3b8; }
     .est-buscar input { border:0; outline:0; padding:9px 0; width:100%; background:transparent; }
     .est-select { border:1px solid #cfd8e6; border-radius:8px; padding:8px 10px; background:#fff; min-width:180px; }
