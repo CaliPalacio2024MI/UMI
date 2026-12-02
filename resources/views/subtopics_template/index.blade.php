@@ -6,7 +6,7 @@
 @vite(['resources/css/Cursos/topic.css', 'resources/js/app.js'])
 
 @section('content')
-<div class="topics-container">
+<div class="topics-container topics-library">
 
     {{-- Mensaje de éxito --}}
     @if (session('success'))
@@ -34,6 +34,7 @@
 
                 <form method="POST" action="{{ route('subtopics_template.store') }}" enctype="multipart/form-data" class="umi-narration-form">
                     @csrf
+                    <div class="topics-library-form-scroll">
                     <div class="form-group">
                         <label for="title">Título del Subtema</label>
                         <input type="text" name="title" id="title" class="form-control" required>
@@ -54,6 +55,8 @@
                         'selectedInstructors' => ['none'],
                         'selectedVoices' => ['none']
                     ])
+
+                    </div>
 
                     <div class="form-actions">
                         <button type="submit" class="btn-primary">+ Añadir Subtema</button>

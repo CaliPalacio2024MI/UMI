@@ -46,9 +46,10 @@
                             @endif
 
                         </div>
+                    </div>
                 </a>
 
-                    <div class="btn-display">
+                <div class="btn-display">
 
                        {{-- Gestionar Horarios --}}
                         @if(in_array($courses->modality, ['presencial', 'hibrida']))
@@ -103,7 +104,6 @@
                            <i class="{{ $icon }}"></i>
                         </span>
 
-                    </div>
                 </div>
             </div>
         @empty

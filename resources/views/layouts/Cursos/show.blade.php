@@ -555,27 +555,32 @@
                      data-show-turtle="{{ $topic->show_turtle ? '1' : '0' }}"
                      data-turtle-voice="{{ $topic->turtle_voice ?? '2' }}"
                      @if($topic->video_segments) data-video-segments='@json($topic->video_segments)' @endif>
-                @if($topic->show_title)
-                    <h2>{{ $topic->title }}</h2>
-                @endif
-                <p>{{ $topic->description }}</p>
+                <div class="content-panel-heading-row">
+                    <div class="content-panel-heading-copy">
+                        @if($topic->show_title)
+                            <h2>{{ $topic->title }}</h2>
+                        @endif
+                        <p>{{ $topic->description }}</p>
+                    </div>
+                    @if ($topic->file_path && Str::endsWith($topic->file_path, '.pdf'))
+                        <div class="exam-navigation pdf-heading-navigation">
+                            <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="topic-{{ $topic->id }}" data-action="prev" disabled>
+                                ⬅ Anterior
+                            </button>
+                            <span class="question-counter">
+                                Página <span class="pdf-current-page" data-pdf-id="topic-{{ $topic->id }}">1</span> de <span class="pdf-total-pages" data-pdf-id="topic-{{ $topic->id }}">...</span>
+                            </span>
+                            <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="topic-{{ $topic->id }}" data-action="next">
+                                Siguiente ➡
+                            </button>
+                        </div>
+                    @endif
+                </div>
 
                 @if ($topic->file_path)
                     @if (Str::endsWith($topic->file_path, '.pdf'))
                         {{-- VISOR PDF CON NAVEGACIÓN --}}
                         <div class="file-viewer">
-                            <div class="exam-navigation" style="margin-bottom: 15px;">
-                                <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="topic-{{ $topic->id }}" data-action="prev" disabled>
-                                    ⬅ Anterior
-                                </button>
-                                <span class="question-counter">
-                                    Página <span class="pdf-current-page" data-pdf-id="topic-{{ $topic->id }}">1</span> de <span class="pdf-total-pages" data-pdf-id="topic-{{ $topic->id }}">...</span>
-                                </span>
-                                <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="topic-{{ $topic->id }}" data-action="next">
-                                    Siguiente ➡
-                                </button>
-                            </div>
-
                             <div style="overflow: auto; max-height: 800px; border: 1px solid #ddd; background: #f5f5f5;">
                                 <canvas id="pdf-canvas-topic-{{ $topic->id }}"
 
@@ -602,26 +607,32 @@
                          data-show-turtle="{{ $subtopic->show_turtle ? '1' : '0' }}"
                          data-turtle-voice="{{ $subtopic->turtle_voice ?? '2' }}"
                          @if($subtopic->video_segments) data-video-segments='@json($subtopic->video_segments)' @endif>
-                    @if($subtopic->show_title)
-                        <h2>{{ $subtopic->title }}</h2>
-                    @endif
-                    <p>{{ $subtopic->description }}</p>
+                    <div class="content-panel-heading-row">
+                        <div class="content-panel-heading-copy">
+                            @if($subtopic->show_title)
+                                <h2>{{ $subtopic->title }}</h2>
+                            @endif
+                            <p>{{ $subtopic->description }}</p>
+                        </div>
+                        @if ($subtopic->file_path && Str::endsWith($subtopic->file_path, '.pdf'))
+                            <div class="exam-navigation pdf-heading-navigation">
+                                <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="subtopic-{{ $subtopic->id }}" data-action="prev" disabled>
+                                    ⬅ Anterior
+                                </button>
+                                <span class="question-counter">
+                                    Página <span class="pdf-current-page" data-pdf-id="subtopic-{{ $subtopic->id }}">1</span> de <span class="pdf-total-pages" data-pdf-id="subtopic-{{ $subtopic->id }}">...</span>
+                                </span>
+                                <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="subtopic-{{ $subtopic->id }}" data-action="next">
+                                    Siguiente ➡
+                                </button>
+                            </div>
+                        @endif
+                    </div>
 
                     @if ($subtopic->file_path)
                         @if (Str::endsWith($subtopic->file_path, '.pdf'))
                             {{-- VISOR PDF CON NAVEGACIÓN --}}
                             <div class="file-viewer">
-                                <div class="exam-navigation" style="margin-bottom: 15px;">
-                                    <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="subtopic-{{ $subtopic->id }}" data-action="prev" disabled>
-                                        ⬅ Anterior
-                                    </button>
-                                    <span class="question-counter">
-                                        Página <span class="pdf-current-page" data-pdf-id="subtopic-{{ $subtopic->id }}">1</span> de <span class="pdf-total-pages" data-pdf-id="subtopic-{{ $subtopic->id }}">...</span>
-                                    </span>
-                                    <button type="button" class="exam-nav-btn pdf-nav-btn" data-pdf-id="subtopic-{{ $subtopic->id }}" data-action="next">
-                                        Siguiente ➡
-                                    </button>
-                                </div>
                                 <div style="overflow: auto; max-height: 800px; border: 1px solid #ddd; background: #f5f5f5;">
                                     <canvas id="pdf-canvas-subtopic-{{ $subtopic->id }}"
                                             data-pdf-id="subtopic-{{ $subtopic->id }}"
@@ -4745,6 +4756,58 @@ document.addEventListener('click', (e) => {
         width: 100% !important;
         height: auto !important;
         display: block !important;
+    }
+
+    /* Visor PDF de Temas/Subtemas: controles junto al título y descripción. */
+    .content-panel-heading-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        width: 100%;
+        margin-bottom: 16px;
+    }
+    .content-panel-heading-copy {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .content-panel-heading-copy h2 {
+        margin: 0 0 6px !important;
+    }
+    .content-panel-heading-copy p {
+        margin: 0 !important;
+    }
+    .content-panel-heading-row .pdf-heading-navigation {
+        flex: 0 1 440px;
+        min-width: 315px;
+        gap: 10px;
+        margin: 0 !important;
+        padding: 9px 12px !important;
+        border-radius: 9px;
+    }
+    .content-panel-heading-row .pdf-heading-navigation .exam-nav-btn {
+        flex: 0 0 auto;
+        padding: 8px 12px;
+        white-space: nowrap;
+        font-size: .88rem;
+    }
+    .content-panel-heading-row .pdf-heading-navigation .question-counter {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: center;
+        white-space: nowrap;
+        font-size: .88rem;
+    }
+    @media (max-width: 780px) {
+        .content-panel-heading-row {
+            flex-direction: column;
+            gap: 12px;
+        }
+        .content-panel-heading-row .pdf-heading-navigation {
+            width: 100%;
+            min-width: 0;
+            flex: 0 0 auto;
+        }
     }
 </style>
 <style>

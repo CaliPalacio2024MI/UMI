@@ -1335,3 +1335,146 @@ body::-webkit-scrollbar-corner { background: #f1f3f6 !important; }
     outline: 2px solid #b9cbe5;
     outline-offset: 2px;
 }
+
+
+/* UMI · Bibliotecas de Temas y Subtemas: paneles con altura pareja y botones persistentes */
+/* La clase .topics-library existe solo en las dos bibliotecas; la pantalla de edición del curso queda aislada. */
+.topics-library .topics-layout {
+    align-items: stretch !important;
+}
+
+@media (min-width: 1101px) {
+    .topics-library .topics-form,
+    .topics-library .topics-list {
+        height: calc(100vh - 245px) !important;
+        min-height: 390px !important;
+        max-height: calc(100vh - 245px) !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Panel izquierdo: encabezado y botón permanecen visibles. */
+    .topics-library .topics-form {
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+    }
+    .topics-library .topics-form > #form-topic {
+        display: flex !important;
+        flex: 1 1 auto !important;
+        flex-direction: column !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        overflow: hidden !important;
+    }
+    .topics-library .form-mode-container .header-topic {
+        flex: 0 0 auto !important;
+    }
+    .topics-library form.umi-narration-form {
+        display: flex !important;
+        flex: 1 1 auto !important;
+        flex-direction: column !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+        padding: 0 !important;
+    }
+    .topics-library .topics-library-form-scroll {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        padding: 17px 17px 8px !important;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: #aeb9c8 #edf1f6;
+    }
+    .topics-library .topics-library-form-scroll::-webkit-scrollbar,
+    .topics-library .list-container::-webkit-scrollbar { width: 9px; }
+    .topics-library .topics-library-form-scroll::-webkit-scrollbar-track,
+    .topics-library .list-container::-webkit-scrollbar-track {
+        background: #edf1f6;
+        border-radius: 12px;
+    }
+    .topics-library .topics-library-form-scroll::-webkit-scrollbar-thumb,
+    .topics-library .list-container::-webkit-scrollbar-thumb {
+        background: #aeb9c8;
+        border: 2px solid #edf1f6;
+        border-radius: 12px;
+    }
+    .topics-library .form-actions {
+        flex: 0 0 auto !important;
+        margin: 0 !important;
+        padding: 12px 17px 17px !important;
+        border-top: 1px solid #e5eaf0 !important;
+        background: #fff !important;
+    }
+
+    /* Panel derecho: encabezado fijo y lista con desplazamiento propio. */
+    .topics-library .topics-list {
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 390px !important;
+        overflow: hidden !important;
+    }
+    .topics-library .list-header {
+        flex: 0 0 auto !important;
+        margin-bottom: 12px !important;
+    }
+    .topics-library .topics-list > .list-container {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        height: auto !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        padding: 2px 7px 8px 2px !important;
+        overscroll-behavior: contain;
+    }
+}
+
+@media (max-width: 1100px) {
+    .topics-library .topics-layout {
+        grid-template-columns: minmax(0, 1fr) !important;
+        align-items: stretch !important;
+    }
+    .topics-library .topics-form,
+    .topics-library .topics-list {
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+    .topics-library .topics-form > #form-topic,
+    .topics-library form.umi-narration-form {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+    .topics-library .topics-library-form-scroll {
+        overflow: visible !important;
+        padding: 17px !important;
+    }
+    .topics-library .form-actions {
+        padding: 12px 17px 17px !important;
+        border-top: 1px solid #e5eaf0 !important;
+        background: #fff !important;
+    }
+    .topics-library .topics-list > .list-container {
+        max-height: 65vh !important;
+        overflow-y: auto !important;
+    }
+}
+
+/* ============================================================
+   UMI · HOTFIX URGENTE
+   Mantiene ocultos los modos inactivos de Añadir Temas y Actividades.
+   El modo activo sigue siendo controlado por setFormMode() en JavaScript.
+   ============================================================ */
+@media (min-width: 921px) {
+    .topics-container .topics-form .form-mode-container[style*="display: none"] {
+        display: none !important;
+    }
+
+    .topics-container .topics-form .form-mode-container:not([style*="display: none"]) {
+        display: block !important;
+    }
+}
