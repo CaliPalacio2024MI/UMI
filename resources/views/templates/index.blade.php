@@ -32,7 +32,7 @@
                     <h3>Añadir Nuevo Tema</h3>
                 </div>
 
-                <form method="POST" action="{{ route('templates.store') }}" enctype="multipart/form-data" class="umi-narration-form">
+                <form method="POST" action="{{ route('templates.store') }}" enctype="multipart/form-data" class="umi-narration-form" id="form-biblioteca-tema">
                     @csrf
                     <div class="topics-library-form-scroll">
                     <div class="form-group">
@@ -50,17 +50,8 @@
                         <input type="file" name="file" id="file" class="form-control" accept=".pdf,.mp4,.doc,.docx">
                     </div>
 
-                    @include('partials.narration-selectors', [
-                        'prefix' => 'topic-template',
-                        'selectedInstructors' => ['none'],
-                        'selectedVoices' => ['none']
-                    ])
-
                     </div>
 
-                    <div class="form-actions">
-                        <button type="submit" class="btn-primary">+ Añadir Tema</button>
-                    </div>
                 </form>
             </div>
         </div>
@@ -117,7 +108,37 @@
             </div>
         </div>
     </div>
+
+    {{-- Narración abajo, a todo lo ancho: instructores y voces lado a lado --}}
+    <div class="biblio-narracion" data-narration-for="form-biblioteca-tema">
+        @include('partials.narration-selectors', [
+            'prefix' => 'topic-template',
+            'form' => 'form-biblioteca-tema',
+            'selectedInstructors' => ['none'],
+            'selectedVoices' => ['none']
+        ])
+        <div class="form-actions biblio-narracion-acciones">
+            <button type="submit" form="form-biblioteca-tema" class="btn-primary">+ Añadir Tema</button>
+        </div>
+    </div>
 </div>
+
+<style>
+    /* Recuadros de arriba a su altura; la narración va abajo */
+    .topics-library .topics-form,
+    .topics-library .topics-list { height: auto !important; min-height: 0 !important; max-height: 560px !important; }
+    .biblio-narracion { margin-top: 20px; padding: 18px 22px; background: #ECF0F1; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+    .biblio-narracion .umi-narration-card { margin-top: 0 !important; }
+    .biblio-narracion .umi-narration-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .biblio-narracion, .biblio-narracion * { box-sizing: border-box; }
+    .topics-container .biblio-narracion label.umi-choice-item { display: flex !important; flex-direction: row; align-items: center !important; margin: 0 !important; }
+    .topics-container .biblio-narracion .umi-choice-check { flex: 0 0 18px !important; width: 18px !important; height: 18px !important; }
+    .topics-container .biblio-narracion .umi-choice-copy small { margin: 0; }
+    .topics-container .biblio-narracion-acciones { display: flex; justify-content: flex-end; margin-top: 14px; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+    @media (max-width: 900px) {
+        .biblio-narracion .umi-narration-grid { grid-template-columns: minmax(0, 1fr) !important; }
+    }
+</style>
 
 @include('partials.narration-validation')
 @endsection

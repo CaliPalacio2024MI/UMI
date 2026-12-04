@@ -457,17 +457,6 @@ public function store(StoreCourseRequest $request): RedirectResponse
             }
         }
 
-        // Curso VIRTUAL ya terminado (hizo el examen final): el participante ya no vuelve
-        // a los temas; solo ve su resultado y sus respuestas (revisión del 2 de diciembre).
-        if ($course->modality === 'virtual' && $finalExamData && $user && ! $this->gestionaCurso($user, $course)) {
-            return view('layouts.Cursos.virtual_resultado', [
-                'course'   => $course,
-                'examen'   => $finalExamActivity,
-                'resultado'=> $finalExamData,
-                'estado'   => \App\Services\Certificados::estado($course, $user),
-            ]);
-        }
-
         $topics = $course->topics;
 
         $periods = $course->periods;

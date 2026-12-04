@@ -4,6 +4,8 @@
     if (!is_array($umiSelectedInstructors)) $umiSelectedInstructors = ['none'];
     if (!is_array($umiSelectedVoices)) $umiSelectedVoices = ['none'];
     $umiPrefix = $prefix ?? 'narration';
+    // Si la narración se muestra fuera del <form>, sus casillas se ligan a él con el atributo form
+    $umiForm = $form ?? null;
 
     $umiInstructorOptions = [
         ['value' => 'none', 'label' => 'Sin instructor', 'icon' => '🚫', 'detail' => 'No mostrar personaje'],
@@ -33,12 +35,13 @@
     <div class="umi-narration-grid">
         <fieldset id="{{ $umiPrefix }}-instructors" class="umi-field umi-choice-fieldset" data-narration-group="instructors">
             <legend>Instructores</legend>
-            <input type="hidden" name="instructors[]" value="">
+            <input type="hidden" name="instructors[]" value="" @if($umiForm) form="{{ $umiForm }}" @endif>
             <div class="umi-choice-list">
                 @foreach($umiInstructorOptions as $option)
                     <label class="umi-choice-item">
                         <input
                             type="checkbox"
+                            @if($umiForm) form="{{ $umiForm }}" @endif
                             name="instructors[]"
                             value="{{ $option['value'] }}"
                             data-narration-instructors
@@ -58,12 +61,13 @@
 
         <fieldset id="{{ $umiPrefix }}-voices" class="umi-field umi-choice-fieldset" data-narration-group="voices">
             <legend>Voces</legend>
-            <input type="hidden" name="voices[]" value="">
+            <input type="hidden" name="voices[]" value="" @if($umiForm) form="{{ $umiForm }}" @endif>
             <div class="umi-choice-list">
                 @foreach($umiVoiceOptions as $option)
                     <label class="umi-choice-item">
                         <input
                             type="checkbox"
+                            @if($umiForm) form="{{ $umiForm }}" @endif
                             name="voices[]"
                             value="{{ $option['value'] }}"
                             data-narration-voices

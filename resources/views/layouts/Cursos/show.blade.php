@@ -1676,6 +1676,7 @@
                 <h3 style="color: #155724; margin: 0 0 10px 0;">✅ ¡Examen Completado!</h3>
                 <p style="margin: 0; font-size: 1.1em;">Calificación: <strong>{{ $finalExamData->score }}%</strong></p>
                 <p style="margin: 5px 0 0 0; color: #666;">Completado el {{ $finalExamData->created_at->format('d/m/Y H:i') }}</p>
+                @include('layouts.Cursos.partials.examen_respuestas', ['examen' => $finalExamActivity, 'resultado' => $finalExamData])
             </div>
         @else
             {{-- Aún no lo completa --}}
@@ -3968,8 +3969,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 const data = await response.json();
 
                 if (data.success) {
+                    // El resultado va arriba, justo debajo del título del examen
+                    this.parentElement.prepend(resultDiv);
                     resultDiv.innerHTML = `
-                        <div class="alert alert-success" style="font-size: 18px; padding: 20px; margin: 20px 0; background: #d4edda; color: #155724; border-radius: 8px;">
+                        <div class="alert alert-success" style="font-size: 18px; padding: 20px; margin: 0 0 20px; background: #d4edda; color: #155724; border-radius: 8px;">
                             <h3 style="margin-bottom: 10px;">✅ ${data.message}</h3>
                             <p style="font-size: 24px; font-weight: bold; margin: 10px 0;">
                                 Calificación: ${data.score}%
@@ -3995,6 +3998,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (data.created) {
                         updateProgressBar();
                     }
+                    resultDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 } else {
                     resultDiv.innerHTML = `<div class="alert alert-danger" style="background: #f8d7da; color: #721c24; padding: 15px; border-radius: 8px;">❌ ${data.message}</div>`;
                     submitBtn.disabled = false;

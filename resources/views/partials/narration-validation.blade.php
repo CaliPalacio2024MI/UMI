@@ -3,9 +3,12 @@
     function initNarrationForms() {
         document.querySelectorAll('form.umi-narration-form').forEach(function (form) {
             if (form.dataset.umiNarrationReady === '1') return;
-            const instructorInputs = Array.from(form.querySelectorAll('[data-narration-instructors]'));
-            const voiceInputs = Array.from(form.querySelectorAll('[data-narration-voices]'));
-            const feedback = form.querySelector('[data-narration-feedback]');
+            // La narración puede estar dentro del form o en un bloque aparte ligado por id
+            const fuera = form.id ? document.querySelector('[data-narration-for="' + form.id + '"]') : null;
+            const buscar = sel => Array.from(form.querySelectorAll(sel)).concat(fuera ? Array.from(fuera.querySelectorAll(sel)) : []);
+            const instructorInputs = buscar('[data-narration-instructors]');
+            const voiceInputs = buscar('[data-narration-voices]');
+            const feedback = buscar('[data-narration-feedback]')[0] || null;
             if (!instructorInputs.length || !voiceInputs.length) return;
             form.dataset.umiNarrationReady = '1';
 
