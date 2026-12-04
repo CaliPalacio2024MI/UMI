@@ -306,7 +306,7 @@
         });
     };
     dona('grafEstados', ['Aprobados', 'En progreso', 'Sin iniciar'], d.estados, [VERDE, AMBAR, GRIS]);
-    dona('grafModalidad', ['Presencial', 'Virtual', 'Híbrido'], d.modalidad, ['#2f4b7c', '#0ea5e9', '#8b5cf6']);
+    dona('grafModalidad', ['Presencial', 'Virtual', 'Híbrido'], d.modalidad, ['#2f4b7c', '#0ea5e9', '#BC8A55']);
     }
 })();
 </script>

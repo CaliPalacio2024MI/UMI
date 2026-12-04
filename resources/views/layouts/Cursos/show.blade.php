@@ -2206,6 +2206,9 @@ async function readPdf(url) {
 </script>
 
 <script>
+// ¿El panel abierto es una actividad o el examen final? (esos no se narran)
+window.esPanelActividad = (panel) => !!panel && (panel.id.startsWith('content-activity-') || panel.id === 'content-final-exam');
+
 document.addEventListener('DOMContentLoaded', () => {
 
     const btn = document.getElementById('btnSpeak');
@@ -2228,6 +2231,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const panel = document.querySelector('.content-panel:not([style*="display: none"])');
         if (!panel) {
             alert('No hay contenido visible');
+            return;
+        }
+        // Las actividades y el examen final no se narran
+        if (window.esPanelActividad(panel)) {
+            alert('Las actividades no se narran.');
             return;
         }
 
@@ -2388,6 +2396,16 @@ const INSTRUCTOR_VIDEO_ASSETS = {
         poster: @json(asset('images/instructors/instructor_femenino.png'))
     }
 };
+
+// Precarga los videos de los personajes para que el cambio entre ellos sea inmediato
+if (!window.umiPersonajesPrecargados) {
+    window.umiPersonajesPrecargados = true;
+    const precargar = () => Object.values(INSTRUCTOR_VIDEO_ASSETS).forEach((a) => {
+        [...new Set([a.waiting, a.speaking])].forEach((url) => fetch(url).catch(() => {}));
+    });
+    if (document.readyState === 'complete') precargar();
+    else window.addEventListener('load', precargar, { once: true });
+}
 
 function renderInstructorCharacter(state = 'speaking') {
     const settings = getNarrationSettings();
@@ -3068,6 +3086,15 @@ video.addEventListener('ended', function videoEnded() {
     function readCurrentPanel() {
         const panel = document.querySelector('.content-panel:not([style*="display: none"])');
         if (!panel) return;
+
+        // Las actividades y el examen final no se narran: el autoplay se detiene ahí para contestarlas
+        if (window.esPanelActividad(panel)) {
+            autoplayActive = false;
+            const botonAuto = document.getElementById('btnAutoplay');
+            if (botonAuto) { botonAuto.textContent = '▶️ Autoplay'; botonAuto.style.background = ''; }
+            hideTurtle();
+            return;
+        }
         resolveTurtleVoice(panel, false);
 
         // 1. BUSCAR VIDEOS (tag video directo)
@@ -3224,10 +3251,11 @@ for (let iframe of allIframes) {
             text,
             () => showTurtle(),
             () => {
-                hideTurtle();
+                // Si el autoplay sigue, el personaje se queda esperando (sin hueco) hasta el siguiente tema
+                if (autoplayActive) showTurtleWaiting(); else hideTurtle();
                 console.log('✅ Lectura completada');
                 if (autoplayActive) {
-                    setTimeout(() => advanceToNext(), 1000);
+                    setTimeout(() => advanceToNext(), 300);
                 }
             }
         );
@@ -3252,9 +3280,9 @@ for (let iframe of allIframes) {
                 fullText.substring(0, 5000),
                 () => showTurtle(),
                 () => {
-                    hideTurtle();
+                    if (autoplayActive) showTurtleWaiting(); else hideTurtle();
                     if (autoplayActive) {
-                        setTimeout(() => advanceToNext(), 1000);
+                        setTimeout(() => advanceToNext(), 300);
                     }
                 }
             );
@@ -3292,8 +3320,8 @@ for (let iframe of allIframes) {
 
             if (currentPdfPage > pdfInfo.totalPages) {
                 console.log('✅ PDF completado');
-                hideTurtle();
-                setTimeout(() => advanceToNext(), 1000);
+                showTurtleWaiting();
+                setTimeout(() => advanceToNext(), 300);
                 return;
             }
 
@@ -3368,7 +3396,7 @@ for (let iframe of allIframes) {
 
     setTimeout(() => {
         if (autoplayActive) startAutoplay();
-    }, 500);
+    }, 200);
 }
 // El selector antiguo de tortuga narradora fue retirado; voz e instructor vienen del panel activo.
     function tryDetectIframeVideoDuration(iframe, showTurtle, turtleVoice) {
